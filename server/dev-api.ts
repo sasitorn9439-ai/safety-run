@@ -1,6 +1,6 @@
 import type { Plugin } from 'vite';
 import { announceVoice } from './announce-voice.js';
-import { admin, finish, leaderboard, normId, start, wardrobe, type Reply } from './handlers.js';
+import { admin, dailyLeaderboard, finish, leaderboard, normId, start, wardrobe, type Reply } from './handlers.js';
 import type { ServerResponse } from 'node:http';
 import path from 'node:path';
 import { createMemoryStore } from './memory-store.js';
@@ -68,6 +68,7 @@ export function devApi(): Plugin {
             return send({ status: 200, body: {} });
           }
           if (route === 'leaderboard' && req.method === 'GET') return send(await leaderboard(store, url.searchParams.get('id')));
+          if (route === 'daily' && req.method === 'GET') return send(await dailyLeaderboard(store, url.searchParams.get('id'), url.searchParams.get('day')));
           send({ status: 404, body: { error: 'not_found' } });
         } catch (e) {
           console.error(e);

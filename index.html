@@ -57,6 +57,7 @@
 <div class="row2"><button class="btn alt" id="boardBtn" type="button" data-i18n="boardBtn">ดูอันดับ</button>
 <button class="btn alt" id="howBtn" type="button" aria-haspopup="dialog" data-i18n="howBtn">วิธีเล่น</button></div>
 <button class="btn alt" id="missionsBtn" type="button" aria-haspopup="dialog" data-i18n="missionsTitle">ภารกิจรายสัปดาห์</button>
+<button class="btn alt" id="dailyBtn" type="button" aria-haspopup="dialog" data-i18n="dailyTitle">สนามประจำวัน</button>
 <p class="small" data-i18n-html="menuSmall">เล่นพอดี ๆ อย่าลืมพักสายตา<br>กดหยุดพัก แล้วกลับมาเล่นต่อได้ ❤️</p>
 <button class="news-link" id="newsBtn" type="button" aria-haspopup="dialog" data-i18n="newsBtn">เวอร์ชัน 0.0.3 · มีอะไรใหม่</button>
 </div></div>
@@ -114,6 +115,16 @@
 <p class="sub" id="missionsNote" aria-live="polite"></p>
 <div class="mission-list" id="missionList"></div>
 <button class="btn" id="missionsClose" type="button" data-i18n="close">ปิด</button>
+</div></div>
+
+<div class="ov" id="dailyOv" role="dialog" aria-modal="true" aria-labelledby="dailyTitle"><div class="card scroll">
+<h2 id="dailyTitle" data-i18n="dailyTitle">สนามประจำวัน</h2>
+<p class="sub" data-i18n="dailyNote">ทุกคนวิ่งสนามเดียวกัน เปลี่ยนสนามและอันดับทุกวัน เวลา 00:00 น. ตามเวลาไทย</p>
+<p class="sub" id="dailyTotal"></p>
+<ol class="board" id="dailyBoard"></ol>
+<p class="msg" id="dailyMsg" aria-live="polite"></p>
+<button class="btn" id="dailyStart" type="button" data-i18n="dailyPlay">ลงสนามวันนี้</button>
+<button class="btn alt" id="dailyClose" type="button" data-i18n="close">ปิด</button>
 </div></div>
 
 <div class="ov how" id="wardOv" role="dialog" aria-modal="true" aria-labelledby="wardTitle"><div class="card scroll">

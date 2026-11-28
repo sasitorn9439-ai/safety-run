@@ -9,6 +9,7 @@ interface Run {
   id: number; empId: string; runNo: number; name: string; tokenHash: string; startedAt: number;
   score: number | null; seed: number; finishedAt: number | null; secs: number | null; loot: number; dist: number | null;
   missions?: MissionProgress;
+  courseDay?: string;
 }
 
 interface Saved {
@@ -51,10 +52,10 @@ export function createMemoryStore(file?: string): Store {
 
   type ScoredRun = Run & { score: number; finishedAt: number };
   const compare = (a: ScoredRun, b: ScoredRun) => b.score - a.score || a.finishedAt - b.finishedAt || a.id - b.id;
-  const bests = (season: SeasonWindow | null) => {
+  const bests = (season: SeasonWindow | null, courseDay?: string) => {
     const by = new Map<string, ScoredRun>();
     for (const r of runs) {
-      if (r.score == null || r.seed == null || r.finishedAt == null || hidden.has(r.empId)) continue;
+      if (r.score == null || r.seed == null || r.finishedAt == null || r.courseDay !== courseDay || hidden.has(r.empId)) continue;
       if (season && (r.finishedAt < +season.start || r.finishedAt >= +season.end)) continue;
       const scored = { ...r, score: r.score, finishedAt: r.finishedAt };
       const cur = by.get(r.empId);
@@ -70,21 +71,22 @@ export function createMemoryStore(file?: string): Store {
       if (!avatars.has(id)) { avatars.set(id, avatars.size); save(); }
       return avatars.get(id)!;
     },
-    async usage(id) {
-      const mine = runs.filter(r => r.empId === id);
+    async usage(id, courseDay) {
+      const mine = runs.filter(r => r.empId === id && r.courseDay === courseDay);
       const scores = mine.filter(r => r.score != null).map(r => r.score!);
       return { used: mine.length, best: scores.length ? Math.max(...scores) : null };
     },
+    async nextRunNo(id) { return runs.reduce((max, r) => r.empId === id ? Math.max(max, r.runNo) : max, 0) + 1; },
     async createRun(r) {
       if (runs.some(x => x.empId === r.id && x.runNo === r.runNo)) return null;
-      const run: Run = { id: nextId++, empId: r.id, runNo: r.runNo, name: r.name, tokenHash: r.tokenHash, startedAt: Date.now(), score: null, seed: r.seed, finishedAt: null, secs: null, loot: 0, dist: null };
+      const run: Run = { id: nextId++, empId: r.id, runNo: r.runNo, name: r.name, tokenHash: r.tokenHash, startedAt: Date.now(), score: null, seed: r.seed, finishedAt: null, secs: null, loot: 0, dist: null, courseDay: r.courseDay };
       runs.push(run);
       save();
       return run.id;
     },
     async getRun(runId, id) {
       const r = runs.find(x => String(x.id) === runId && x.empId === id);
-      return r ? { tokenHash: r.tokenHash, score: r.score, seed: r.seed, secs: (Date.now() - r.startedAt) / 1000 } : null;
+      return r ? { tokenHash: r.tokenHash, score: r.score, seed: r.seed, secs: (Date.now() - r.startedAt) / 1000, courseDay: r.courseDay ?? null } : null;
     },
     async finishRun(runId, f) {
       const r = runs.find(x => String(x.id) === runId);
@@ -98,8 +100,8 @@ export function createMemoryStore(file?: string): Store {
       const r = runs.find(x => String(x.id) === runId);
       return r ? r.score : undefined;
     },
-    async leaderboard(id, season) {
-      const b = bests(season);
+    async leaderboard(id, season, courseDay) {
+      const b = bests(season, courseDay);
       const idx = id ? b.findIndex(r => r.empId === id) : -1;
       return {
         top: b.slice(0, 20).map(r => ({ empId: r.empId, avatar: avatars.get(r.empId) ?? null, score: r.score, look: { ...worn.get(r.empId) } })),

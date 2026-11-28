@@ -1,11 +1,13 @@
 import type { SeasonStatus } from '../../shared/seasons.js';
 
-export interface StartResp { token: string; seed: number; run: number; runNo: number; max: number | null; best: number | null; avatar: number }
-export interface FinishResp { score: number; best: number | null; used: number; max: number | null }
-export interface BoardResp {
-  total: number; rank: number; best: number | null; season: SeasonStatus;
+export interface StartResp { token: string; seed: number; run: number; runNo: number; max: number | null; best: number | null; avatar: number; courseDay?: string }
+export interface FinishResp { score: number; best: number | null; used: number; max: number | null; courseDay?: string }
+export interface BoardScores {
+  total: number; rank: number; best: number | null;
   top: { avatar: number; score: number; me: boolean; look?: Record<string, string> }[];
 }
+export interface BoardResp extends BoardScores { season: SeasonStatus }
+export interface DailyBoardResp extends BoardScores { day: string }
 export interface AdminRow { id: string; avatar: number | null; plays: number; best: number | null; scores: string; startedAt: string; flagged: boolean; unfinished: number; hidden: boolean }
 export interface AdminRun { id: string; avatar: number | null; runNo: number; startedAt: string; finishedAt: string | null; secs: number | null; score: number | null; legacy: boolean; hidden: boolean }
 

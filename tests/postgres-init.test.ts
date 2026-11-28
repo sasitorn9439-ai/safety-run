@@ -102,4 +102,20 @@ gate('postgres init', () => {
     expect(progress).toEqual([{ ppeSets: 1, nearMisses: 1 }, { ppeSets: 1, nearMisses: 1 }]);
     expect((await store.wardrobe('2001')).earned).toBe(10);
   });
+
+  it('uses separate rankings and attempt counts for daily and season runs', async () => {
+    const store = createPostgresStore(url!);
+    await store.init();
+    const id = '4001', day = '2026-11-30';
+    await store.avatarOf(id);
+    const create = async (courseDay?: string) => store.createRun({ id, runNo: await store.nextRunNo(id), name: '', tokenHash: '', ua: '', seed: 1, courseDay });
+    const daily = String(await create(day)), standard = String(await create());
+    await store.finishRun(daily, { score: 90, secs: 1, dist: 90, loot: 0 });
+    await store.finishRun(standard, { score: 10, secs: 1, dist: 10, loot: 0 });
+    expect(await store.getRun(daily, id)).toMatchObject({ courseDay: day });
+    expect(await store.usage(id)).toEqual({ used: 1, best: 10 });
+    expect(await store.usage(id, day)).toEqual({ used: 1, best: 90 });
+    expect(await store.leaderboard(id, null)).toMatchObject({ total: 1, rank: 1, best: 10 });
+    expect(await store.leaderboard(id, null, day)).toMatchObject({ total: 1, rank: 1, best: 90 });
+  });
 });

@@ -282,7 +282,7 @@ const OFFICER = [
 const BOX_REWARDS = [['coins', 35, '+10 เหรียญ'], ['shield', 20, 'โล่ PPE'], ['double', 20, 'คะแนน x2'], ['broom', 15, 'ไม้กวาด 5ส'], ['estop', 10, 'E-Stop']] as const;
 
 /** `startDist` starts the run part-way down the corridor (tests and tools only: a real run, and the server's replay, always start at 0) */
-export interface RunOptions { startDist?: number; movementOnly?: boolean; tour?: TourOptions; /** default RULES */ rules?: Rules }
+export interface RunOptions { startDist?: number; movementOnly?: boolean; tour?: TourOptions; daily?: boolean; /** default RULES */ rules?: Rules }
 
 /** the deck of tournament questions in the order this seed deals them (the same for every player on the seed) */
 function deck(random: () => number) {
@@ -419,7 +419,7 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
         if (powerAt === at) powerAt = (powerAt + 1) % trail.length;
       }
     } else if (trail.length >= 3 && dist - lastPower >= POWER_GAP && pa < 0.5) {
-      const ok = (k: PowerType) => k === 'toolbox' || (k === 'broom' && magnet <= 0) || (k === 'estop' && dist > 600 && slow <= 0) ||
+      const ok = (k: PowerType) => k === 'toolbox' || (k === 'broom' && magnet <= 0) || (k === 'estop' && !opts.daily && dist > 600 && slow <= 0) ||
         (k === 'lift' && dist > 400 && lift <= 0) || (k === 'firstaid' && hearts < 1 && dist > 800);
       power = weighted({ toolbox: 30, broom: 22, estop: 18, lift: 12, firstaid: 10 } as Record<PowerType, number>, pb, ok);
       powerAt = Math.floor(pc * trail.length);
@@ -621,7 +621,7 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
     const q = pendingBonus!;
     if (index != null && index === q.correct) {
       earn('extra', q.reward * mult());
-      if (rules >= 2) { sprint = BONUS_SPRINT_SECONDS; inv = Math.max(inv, BONUS_SPRINT_SECONDS + BONUS_INV_SECONDS); }
+      if (rules >= 2) { sprint = opts.daily ? 0 : BONUS_SPRINT_SECONDS; inv = Math.max(inv, BONUS_SPRINT_SECONDS + BONUS_INV_SECONDS); }
       say(rules >= 2 ? `ตอบถูก! +${q.reward} คะแนน พุ่ง! 🚀 · Bonus +${q.reward}` : `ตอบถูก! +${q.reward} คะแนน · Bonus +${q.reward}`, 1.8);
       beep(1200, 0.16, 'triangle'); beep(1600, 0.18, 'triangle');
     } else {
@@ -738,7 +738,7 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
     objs = objs.filter(o => o.z > -3 && !(o.gone && isItem(o)));
     if (!tour && !opts.movementOnly && dist >= nextSur) { nextSur += 1500; surprise(); }
     if (!tour && !opts.movementOnly && dist >= nextBonusCheck) { nextBonusCheck += BONUS_GAP; if (bonusRandom() < BONUS_CHANCE) bonusArmed = true; }
-    if (!tour && !opts.movementOnly && dist >= nextLootCheck) { nextLootCheck += LOOT_GAP; if (lootRandom() < LOOT_CHANCE) lootArmed = true; }
+    if (!tour && !opts.daily && !opts.movementOnly && dist >= nextLootCheck) { nextLootCheck += LOOT_GAP; if (lootRandom() < LOOT_CHANCE) lootArmed = true; }
   }
 
   const isFinished = () => tour ? tick >= tour.durationTicks : !!hitKind;
@@ -811,13 +811,13 @@ export function replayTour(seed: number, tour: TourOptions, inputs: unknown): { 
 }
 
 /** Re-plays a submitted run: its score, how far it got (whole metres) and how many loot boxes were picked up; null if the replay is malformed. */
-export function replayRun(seed: number, ticks: unknown, inputs: unknown, rules: Rules = RULES) {
+export function replayRun(seed: number, ticks: unknown, inputs: unknown, rules: Rules = RULES, daily = false) {
   let loot = 0, ppeSets = 0, nearMisses = 0;
   const game = createRun(seed, undefined, e => {
     if (e.type === 'loot') loot++;
     else if (e.type === 'ppe-set') ppeSets++;
     else if (e.type === 'near') nearMisses++;
-  }, { rules });
+  }, { rules, daily });
   return replayInto(game, ticks, inputs) ? { score: game.score(), dist: Math.floor(game.view().dist), loot, missions: { ppeSets, nearMisses } } : null;
 }
 

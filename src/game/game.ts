@@ -1,4 +1,5 @@
 import { HZ, type HazardKind } from '../../shared/hazards.js';
+import { DAILY_RULES } from '../../shared/daily.js';
 import { STEP, createRun, type Action, type BonusQuiz, type InputEntry, type Rules, type Run, type SimEvent } from '../../shared/sim.js';
 import type { Sfx } from '../lib/audio.js';
 import type { Frame, GameRenderer, PrevState, SceneState } from '../render/types.js';
@@ -8,7 +9,7 @@ import { Tutorial } from './tutorial.js';
 export type GameState = 'menu' | 'tutor' | 'play' | 'pause' | 'resume' | 'over';
 
 /** `worn`: what the player wears (cosmetic slot → item id) when the run starts, which dresses the HUD avatar */
-export interface Session { id: string; token: string; run: number; runNo: number; avatar: number; seed: number; worn?: Readonly<Record<string, string>> }
+export interface Session { id: string; token: string; run: number; runNo: number; avatar: number; seed: number; courseDay?: string; worn?: Readonly<Record<string, string>> }
 /** `rules`: the sim rules the run was played by; missing on a run saved by a build before versioning (rules 1) */
 export interface Pending extends Session { score: number; ticks?: number; inputs?: readonly InputEntry[]; rules?: Rules }
 
@@ -89,8 +90,9 @@ export class Game {
     this.tutorial = null;
     this.hud.tutor(null);
     // dev only: `?start=3000` starts part-way down the corridor to look at a later area (the server replays from 0, so such a score is rejected)
-    const startDist = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('start')) || 0 : 0;
-    this.run = createRun(this.sess.seed, this.sfx.beep, e => this.onSimEvent(e), { startDist });
+    const daily = !!this.sess.courseDay;
+    const startDist = import.meta.env.DEV && !daily ? Number(new URLSearchParams(location.search).get('start')) || 0 : 0;
+    this.run = createRun(this.sess.seed, this.sfx.beep, e => this.onSimEvent(e), { startDist, daily, rules: daily ? DAILY_RULES : undefined });
     this.inputs = [];
     this.loot = 0;
     this.acc = 0; this.alpha = 1;
