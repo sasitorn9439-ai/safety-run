@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ANIMS } from './anims.js';
-import { Mascot } from './rig.js';
+import { Mascot, neutral } from './rig.js';
 
 /** Output sizes. `unit` = sprite pixels per game unit `u` (the mascot is ~0.94 u tall); `anchor` = where the feet sit in a cell. */
 const VARIANTS = [
@@ -12,6 +12,10 @@ const SS = 2;                       // supersampling: render at 2× the 384 cell
 const RENDER = MASTER.cell * SS;
 
 const log = (s: string) => { document.getElementById('log')!.textContent = s; };
+const query = new URLSearchParams(location.search);
+const lowPoly = query.get('mascot') === 'low-poly';
+const output = lowPoly ? 'assets/mascot-low-poly/' : 'assets/mascot/';
+document.getElementById('output')!.textContent = output;
 
 /* ---------- scene ---------- */
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -19,13 +23,13 @@ renderer.setPixelRatio(1);
 renderer.setSize(RENDER, RENDER, false);
 renderer.setClearColor(0x000000, 0);
 const scene = new THREE.Scene();
-const mascot = new Mascot();
+const mascot = new Mascot(lowPoly);
 scene.add(mascot.root);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0xa9aeb8, 1.3));
-const key = new THREE.DirectionalLight(0xfff3e6, 2.3); key.position.set(-3, 5, 6); scene.add(key);
-const rim = new THREE.DirectionalLight(0xcfe6ff, 1.2); rim.position.set(3.5, 3, -4); scene.add(rim);
-const fill = new THREE.DirectionalLight(0xffffff, .5); fill.position.set(4, 1.5, 5); scene.add(fill);
+scene.add(new THREE.HemisphereLight(0xffffff, 0xa9aeb8, lowPoly ? 1.1 : 1.3));
+const key = new THREE.DirectionalLight(0xfff3e6, lowPoly ? 1.9 : 2.3); key.position.set(-3, 5, 6); scene.add(key);
+const rim = new THREE.DirectionalLight(0xcfe6ff, lowPoly ? .75 : 1.2); rim.position.set(3.5, 3, -4); scene.add(rim);
+const fill = new THREE.DirectionalLight(0xffffff, lowPoly ? .25 : .5); fill.position.set(4, 1.5, 5); scene.add(fill);
 
 /** Fixed camera like the game's: behind the runner and a little above, long lens so it is nearly orthographic (a hint of perspective). */
 function makeCamera() {
@@ -112,7 +116,7 @@ function contactSheet(baked: Baked[]) {
 
 function manifest(baked: Baked[]) {
   return {
-    name: 'safety-run-mascot', version: 1,
+    name: lowPoly ? 'safety-run-mascot-low-poly' : 'safety-run-mascot', version: 1,
     view: 'Seen from behind and ~11° above, like the game camera; long lens (nearly orthographic). The mascot runs away from the camera.',
     howToUse: 'Each animation is a grid sheet (row-major, frame size = cell). Place the sprite so `anchor` (the feet) sits on the ground point and scale by (game u in px) / unit. Sprites are not trimmed.',
     variants: Object.fromEntries(VARIANTS.map(v => [v.dir, { cell: { w: v.cell, h: v.cell }, unit: +v.unit.toFixed(3), anchor: { x: +v.anchor.x.toFixed(2), y: +v.anchor.y.toFixed(2) } }])),
@@ -124,8 +128,23 @@ function manifest(baked: Baked[]) {
 }
 
 async function post(path: string, body: Blob | string) {
-  const r = await fetch('/save/' + path, { method: 'POST', body });
+  const r = await fetch('/save/' + path + (lowPoly ? '?mascot=low-poly' : ''), { method: 'POST', body });
   if (!r.ok) throw new Error(`save ${path}: ${r.status}`);
+}
+
+async function saveModel() {
+  const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
+  mascot.apply(neutral());
+  const model = mascot.root.clone();
+  model.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return;
+    // glTF uses vertex normals. Split the faces to preserve Three's flat lighting in other editors.
+    node.geometry = node.geometry.index ? node.geometry.toNonIndexed() : node.geometry.clone();
+    node.geometry.computeVertexNormals();
+  });
+  const data = await new GLTFExporter().parseAsync(model, { binary: true });
+  if (!(data instanceof ArrayBuffer)) throw new Error('Expected a binary glTF model');
+  await post('mascot.glb', new Blob([data], { type: 'model/gltf-binary' }));
 }
 
 /* ---------- UI ---------- */
@@ -158,10 +177,11 @@ async function run(save: boolean) {
     for (const b of baked) for (const v of VARIANTS) await post(`${v.dir}/${b.name}.png`, await blob(b.sheets[v.dir]!));
     await post('preview.png', await blob(contactSheet(baked)));
     await post('mascot.json', JSON.stringify(manifest(baked), null, 2));
+    if (lowPoly) await saveModel();
   }
-  log(`${save ? 'saved to assets/mascot/' : 'baked'} · ${baked.reduce((n, b) => n + ANIMS.find(a => a.name === b.name)!.frames, 0)} frames` + (warn.length ? ` · WARNING: ${warn.join(', ')} touch the cell edge (increase the cell or shrink the pose)` : ' · nothing clipped'));
+  log(`${save ? `saved to ${output}` : 'baked'} · ${baked.reduce((n, b) => n + ANIMS.find(a => a.name === b.name)!.frames, 0)} frames` + (warn.length ? ` · WARNING: ${warn.join(', ')} touch the cell edge (increase the cell or shrink the pose)` : ' · nothing clipped'));
   (window as unknown as { __done: unknown }).__done = { bounds: Object.fromEntries(baked.map(b => [b.name, b.bounds])), warn, fov: camera.fov };
 }
 
 document.getElementById('bake')!.onclick = () => void run(true);
-void run(new URLSearchParams(location.search).has('auto'));
+void run(query.has('auto'));

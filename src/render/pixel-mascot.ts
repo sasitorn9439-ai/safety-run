@@ -1,9 +1,9 @@
 /**
- * The mascot sets the game can draw. All are drawn as vectors (so they stay sharp at any size or DPR), rasterised to a texture
- * per frame at the size the screen needs:
+ * The mascot sets the game can draw, rasterised to a texture per frame at the size the screen needs:
  *   'flat'    the flat 2D mascot (head, cape, mitts, shoes), drawn by code (src/render/flat/), the default
  *   'smooth'  the stubby mascot as smooth outlined curves   (assets/mascot-vector/vector.json)
  *   'pixel'   the stubby mascot as exact pixel rectangles   (assets/mascot-pixel/vector.json)
+ *   'low-poly' the original mascot baked from a faceted 3D model (assets/mascot-low-poly/)
  * Each set says how many frames it has and which ranges are takeoff/rise/…/recover (FrameConfig), so the frame picker is generic.
  */
 import { DEFAULT_LOOK } from '../cosmetics/skins.js';
@@ -14,7 +14,7 @@ import { DEFAULT_SLIDE, type SlideId } from './flat/ids.js';
 import type { FrameConfig, PixelAnim, Range } from './pixel-frames.js';
 import type { Art } from './sprites.js';
 
-export type MascotStyle = 'flat' | 'smooth' | 'pixel';
+export type MascotStyle = 'flat' | 'smooth' | 'pixel' | 'low-poly';
 
 export interface MascotSet {
   style: MascotStyle;
@@ -154,7 +154,39 @@ async function loadFlat(slide: SlideId): Promise<MascotSet> {
   return set;
 }
 
+async function loadLowPoly(): Promise<MascotSet> {
+  const { default: manifest } = await import('../../assets/mascot-low-poly/mascot.json');
+  const urls = import.meta.glob<string>('../../assets/mascot-low-poly/*/*.png', { eager: true, query: '?url', import: 'default' });
+  const size = (window.devicePixelRatio || 1) > 1.75 ? '384' : '256';
+  const { unit, anchor, cell } = manifest.variants[size];
+  const { animations } = manifest;
+  const sheets = new Map(await Promise.all(ANIMS.map(async anim => {
+    const sheet = new Image();
+    sheet.src = urls[`../../assets/mascot-low-poly/${size}/${animations[anim].image}`];
+    await sheet.decode();
+    return [anim, sheet] as const;
+  })));
+  const range = (frames: number[]): Range => [frames[0], frames[1]];
+  const tags = Object.fromEntries(Object.entries({ ...animations.jump.tags, ...animations.slide.tags }).map(([key, value]) => [key, range(value)]));
+  const counts = { idle: animations.idle.frames, run: animations.run.frames, jump: animations.jump.frames, slide: animations.slide.frames };
+  const box: Art['box'] = [-anchor.x / unit, -anchor.y / unit, (cell.w - anchor.x) / unit, (cell.h - anchor.y) / unit];
+
+  return {
+    style: 'low-poly', crisp: false, cfg: configFrom(counts, tags, 1000 / animations.idle.fps), look: DEFAULT_LOOK,
+    count: anim => counts[anim], scaleFor: () => 1, ring: () => null,
+    art(anim, i, scale) {
+      const { cols } = animations[anim];
+      const x = (i % cols) * cell.w, y = Math.floor(i / cols) * cell.h;
+      return { box, scale, mips: false, draw(c, u) {
+        const k = u / unit;
+        c.drawImage(sheets.get(anim)!, x, y, cell.w, cell.h, -anchor.x * k, -anchor.y * k, cell.w * k, cell.h * k);
+      } };
+    },
+  };
+}
+
 /** Loads a set on demand (each is its own chunk), so devices that don't use it never download it. `slide` picks the flat set's down-key animation (default: the Tuck ball crouch). */
 export function loadMascot(style: MascotStyle = 'flat', slide: SlideId = DEFAULT_SLIDE): Promise<MascotSet> {
+  if (style === 'low-poly') return loadLowPoly();
   return style === 'flat' ? loadFlat(slide) : loadVector(style);
 }

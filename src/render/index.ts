@@ -15,11 +15,11 @@ const hasWebGL2 = () => { try { return !!document.createElement('canvas').getCon
 export async function createRenderer(canvas: HTMLCanvasElement): Promise<{ renderer: GameRenderer; canvas: HTMLCanvasElement }> {
   const q = new URLSearchParams(location.search);
   const forced = q.get('renderer');
-  // `?mascot=` flat (default) | smooth | pixel | vector (the original, drawn by the first renderer code)
+  // `?mascot=` flat (default) | smooth | pixel | low-poly | vector (the first renderer's mascot)
   const want = q.get('mascot');
   let pixel: MascotSet | undefined;
   if (want !== 'vector') {
-    const style: MascotStyle = want === 'pixel' ? 'pixel' : want === 'smooth' ? 'smooth' : 'flat';
+    const style: MascotStyle = want === 'pixel' || want === 'smooth' || want === 'low-poly' ? want : 'flat';
     // ?slide= side | 1..5 (slides seen from behind) | c1..c5 (crouches) picks what the flat mascot does on the down key (default: c2, Tuck ball)
     const asked = q.get('slide') as SlideId | null;
     const slide = asked && SLIDE_IDS.includes(asked) ? asked : DEFAULT_SLIDE;

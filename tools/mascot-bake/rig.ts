@@ -4,6 +4,7 @@
  * The camera looks from behind and slightly above, like the game camera, so +Z is toward the camera and the mascot faces -Z.
  */
 import * as THREE from 'three';
+import { ConvexGeometry } from 'three/addons/geometries/ConvexGeometry.js';
 
 export interface Limb { /** rotation about X, + swings the limb forward (away from camera) */ swing: number; /** rotation about Z, + moves it outward */ out: number }
 export interface Leg { thigh: number; shin: number }
@@ -36,6 +37,14 @@ const M = {
   scarf: mat(0xf0454d, .6), mitt: mat(0xf03d46, .5), shoe: mat(0xd02a33, .5), shoeTop: mat(0xf2474f, .45),
 };
 
+const FACETED = {
+  head: mat(0xfff9f4, .85, { flatShading: true }), body: mat(0xf7eee9, .83, { flatShading: true }),
+  limb: mat(0xfff8f4, .85, { flatShading: true }), gem: mat(0xeb211e, .62, { flatShading: true }),
+  cape: mat(0xd9292b, .82, { flatShading: true, side: THREE.DoubleSide }),
+  scarf: mat(0xe72e30, .8, { flatShading: true }), mitt: mat(0xe52d2c, .8, { flatShading: true }),
+  shoe: mat(0xd62929, .82, { flatShading: true }), shoeTop: mat(0xed3432, .78, { flatShading: true }),
+};
+
 function egg(rx: number, ry: number, segs = 48): THREE.BufferGeometry {
   // wider at the bottom, slightly pointed at the top
   const pts: THREE.Vector2[] = [];
@@ -46,14 +55,46 @@ function egg(rx: number, ry: number, segs = 48): THREE.BufferGeometry {
   return new THREE.LatheGeometry(pts, 64);
 }
 
-function ellipsoid(rx: number, ry: number, rz: number, material: THREE.Material) {
-  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 28), material);
+function ellipsoid(rx: number, ry: number, rz: number, material: THREE.Material, lowPoly = false) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, lowPoly ? 8 : 40, lowPoly ? 5 : 28), material);
   m.scale.set(rx, ry, rz);
   return m;
 }
 
-function capsule(r: number, len: number, material: THREE.Material) {
-  return new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 10, 24), material);
+function capsule(r: number, len: number, material: THREE.Material, lowPoly: boolean) {
+  return new THREE.Mesh(new THREE.CapsuleGeometry(r, len, lowPoly ? 2 : 10, lowPoly ? 8 : 24), material);
+}
+
+function facetedHead() {
+  const head = new THREE.Group();
+  const profile = [[0, -.228], [.15, -.214], [.241, -.168], [.273, -.099], [.227, .012], [.164, .121], [.083, .198], [0, .238]];
+  const skull = new THREE.Mesh(new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 10), FACETED.head);
+  skull.scale.z = .85;
+  head.add(skull);
+
+  // The crystal leans toward the face, leaving a pointed red wedge visible above the white crown from behind.
+  const gemPoints = [[0, .355, -.055], [-.108, .239, -.055], [.108, .239, -.055],
+    [0, .133, -.15], [0, .238, -.191], [0, .241, .021]];
+  head.add(new THREE.Mesh(new ConvexGeometry(gemPoints.map(([x, y, z]) => new THREE.Vector3(x, y, z))), FACETED.gem));
+
+  const ink = new THREE.MeshBasicMaterial({ color: 0x20161b });
+  const shine = new THREE.MeshBasicMaterial({ color: 0xfff8f0 });
+  const blush = new THREE.MeshBasicMaterial({ color: 0xf4a3a8 });
+  for (const side of [-1, 1]) {
+    const eye = ellipsoid(.038, .046, .015, ink, true);
+    eye.position.set(side * .09, -.046, -.182);
+    const glint = ellipsoid(.010, .013, .005, shine, true);
+    glint.position.set(side * .09 + .008, -.032, -.196);
+    const cheek = ellipsoid(.030, .015, .011, blush, true);
+    cheek.position.set(side * .137, -.115, -.185);
+    head.add(eye, glint, cheek);
+  }
+  const smile = ellipsoid(.039, .027, .010, ink, true);
+  smile.position.set(0, -.127, -.218);
+  const tongue = ellipsoid(.020, .010, .005, new THREE.MeshBasicMaterial({ color: 0xf26064 }), true);
+  tongue.position.set(0, -.137, -.226);
+  head.add(smile, tongue);
+  return head;
 }
 
 export class Mascot {
@@ -66,38 +107,46 @@ export class Mascot {
   private capeBase: Float32Array;
   private capePoints: number;
 
-  constructor() {
+  constructor(lowPoly = false) {
     const { root, hips } = this;
+    const materials = lowPoly ? FACETED : M;
+    root.name = 'Safety Run mascot';
+    hips.name = 'Hips';
+    this.head.name = 'Head';
     root.add(hips);
     hips.position.y = HIP_Y;
 
     // body
-    const torso = ellipsoid(.165, .15, .15, M.body);
+    const torso = ellipsoid(.165, lowPoly ? .129 : .15, .15, materials.body, lowPoly);
     torso.position.y = .08;
     hips.add(torso);
 
     // head: egg with a gem on top
     this.head.position.y = .425;
-    const skull = new THREE.Mesh(egg(.27, .235), M.head);
-    this.head.add(skull);
-    // the gem is the mascot's signature: a diamond on the crown, tilted back so its face looks at the camera (as in the 2D art)
-    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(.14, 0), M.gem);
-    gem.position.set(.01, .165, .085);
-    gem.rotation.set(.62, .12, -.06);
-    gem.scale.set(1.0, 1.2, .62);
-    this.head.add(gem);
+    if (lowPoly) this.head.add(facetedHead());
+    else {
+      this.head.add(new THREE.Mesh(egg(.27, .235), M.head));
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(.14, 0), M.gem);
+      gem.position.set(.01, .165, .085);
+      gem.rotation.set(.62, .12, -.06);
+      gem.scale.set(1.0, 1.2, .62);
+      this.head.add(gem);
+    }
     hips.add(this.head);
 
     // legs: thigh + shin so knees can fold; red shoe at the ankle
     for (const [side, x] of [['L', -.105], ['R', .105]] as const) {
       const { thigh, shin, foot } = this.legs[side];
+      thigh.name = `Thigh ${side}`; shin.name = `Shin ${side}`; foot.name = `Foot ${side}`;
       thigh.position.set(x, 0, 0);
-      const t = capsule(.055, .06, M.limb); t.position.y = -.075; thigh.add(t);
-      shin.position.y = -.14;
-      const s = capsule(.052, .05, M.limb); s.position.y = -.06; shin.add(s);
-      foot.position.y = -.115;   // the ankle
-      const shoe = ellipsoid(.075, .052, .105, M.shoe); shoe.position.set(0, 0, -.018); foot.add(shoe);
-      const top = ellipsoid(.06, .036, .08, M.shoeTop); top.position.set(0, .017, -.03); foot.add(top);
+      const t = capsule(.055, lowPoly ? .043 : .06, materials.limb, lowPoly); t.position.y = lowPoly ? -.058 : -.075; thigh.add(t);
+      shin.position.y = lowPoly ? -.116 : -.14;
+      const s = capsule(.052, lowPoly ? .037 : .05, materials.limb, lowPoly); s.position.y = lowPoly ? -.051 : -.06; shin.add(s);
+      foot.position.y = lowPoly ? -.101 : -.115;
+      const shoe = ellipsoid(.075, .052, .105, materials.shoe, lowPoly); shoe.position.set(0, 0, -.018); foot.add(shoe);
+      if (!lowPoly) {
+        const top = ellipsoid(.06, .036, .08, materials.shoeTop); top.position.set(0, .017, -.03); foot.add(top);
+      }
       shin.add(foot);
       thigh.add(shin);
       hips.add(thigh);
@@ -106,23 +155,35 @@ export class Mascot {
     // arms: hang from the shoulders, red mitts
     for (const [side, x] of [['L', -.165], ['R', .165]] as const) {
       const arm = this.arms[side];
+      arm.name = `Arm ${side}`;
       arm.position.set(x, .17, 0);
-      const a = capsule(.045, .1, M.limb); a.position.y = -.09; arm.add(a);
-      const mitt = ellipsoid(.058, .06, .056, M.mitt); mitt.position.y = -.2; arm.add(mitt);
+      const a = capsule(.045, .1, materials.limb, lowPoly); a.position.y = -.09; arm.add(a);
+      const mitt = ellipsoid(.058, .06, .056, materials.mitt, lowPoly); mitt.position.y = -.2; arm.add(mitt);
       hips.add(arm);
     }
 
     // cape: a flared bell, open at both ends, plus a scarf ring at the neck
-    const prof = [[.125, .26], [.185, .23], [.245, .15], [.295, .06], [.325, 0]].map(([r, y]) => new THREE.Vector2(r, y));
-    const lathe = new THREE.LatheGeometry(prof, 72);
+    const capeProfile = lowPoly ? [[.135, .262], [.211, .205], [.306, .024]] : [[.125, .26], [.185, .23], [.245, .15], [.295, .06], [.325, 0]];
+    const prof = capeProfile.map(([r, y]) => new THREE.Vector2(r, y));
+    const lathe = lowPoly ? new THREE.LatheGeometry(prof, 8, -Math.PI / 2 + .10, Math.PI - .20) : new THREE.LatheGeometry(prof, 72);
     this.capePoints = prof.length;
     this.capeBase = Float32Array.from(lathe.attributes.position.array as Float32Array);
-    this.cape = new THREE.Mesh(lathe, M.cape);
+    this.cape = new THREE.Mesh(lathe, materials.cape);
+    this.cape.name = 'Cape';
     this.cape.position.y = .02;
     hips.add(this.cape);
-    const scarf = new THREE.Mesh(new THREE.TorusGeometry(.135, .04, 20, 64), M.scarf);
+    const scarf = new THREE.Mesh(new THREE.TorusGeometry(.135, .04, lowPoly ? 5 : 20, lowPoly ? 12 : 64), materials.scarf);
     scarf.rotation.x = Math.PI / 2; scarf.position.y = .275;
     hips.add(scarf);
+    if (lowPoly) {
+      const neckerchief = new THREE.BufferGeometry();
+      neckerchief.setAttribute('position', new THREE.Float32BufferAttribute([
+        -.124, .258, -.132, 0, .249, -.171, 0, .143, -.167,
+        0, .249, -.171, .124, .258, -.132, 0, .143, -.167,
+      ], 3));
+      neckerchief.computeVertexNormals();
+      hips.add(new THREE.Mesh(neckerchief, materials.scarf));
+    }
   }
 
   apply(p: Pose) {
