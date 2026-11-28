@@ -4,6 +4,7 @@ import type { Sfx } from '../lib/audio.js';
 import type { Frame, GameRenderer, PrevState, SceneState } from '../render/types.js';
 import type { Hud } from '../ui/hud.js';
 import { Tutorial } from './tutorial.js';
+import { loadPersonalGhost, type PersonalGhost } from './personal-ghost.js';
 
 export type GameState = 'menu' | 'tutor' | 'play' | 'pause' | 'resume' | 'over';
 
@@ -41,6 +42,8 @@ export class Game {
   loot = 0;
 
   private tutorial: Tutorial | null = null;
+  private ghost: PersonalGhost | null = null;
+  showPersonalGhost = true;
   /** best distance (m) on this device, set by the app; 0 = none yet */
   pb = 0;
   private acc = 0;
@@ -71,7 +74,7 @@ export class Game {
   }
 
   private clear() {
-    this.run = null; this.tutorial = null; this.acc = 0; this.alpha = 1; this.bonusOpen = false;
+    this.run = null; this.tutorial = null; this.ghost = null; this.acc = 0; this.alpha = 1; this.bonusOpen = false;
     this.hud.reset();
   }
 
@@ -91,6 +94,7 @@ export class Game {
     // dev only: `?start=3000` starts part-way down the corridor to look at a later area (the server replays from 0, so such a score is rejected)
     const startDist = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('start')) || 0 : 0;
     this.run = createRun(this.sess.seed, this.sfx.beep, e => this.onSimEvent(e), { startDist });
+    this.ghost = this.showPersonalGhost && !startDist ? loadPersonalGhost(this.sess.id) : null;
     this.inputs = [];
     this.loot = 0;
     this.acc = 0; this.alpha = 1;
@@ -188,6 +192,7 @@ export class Game {
       if (steps === MAX_STEPS_PER_FRAME) { this.acc = 0; break; } // can't keep up: drop time rather than spiral
       this.snapshot();
       run.step();
+      this.ghost?.advance();
       this.acc -= STEP;
       steps++;
     }
@@ -221,6 +226,8 @@ export class Game {
     } else if (this.run) {
       const v = this.run.view();
       frame = { s: v, prev: this.prev, alpha: this.alpha, playing: this.state === 'play', flash: v.flash };
+      const ghost = this.ghost?.frame(this.run.tick, this.alpha);
+      if (ghost) frame.ghosts = [ghost];
       if (this.state === 'play' || this.state === 'pause' || this.state === 'resume') {
         // "ROUND n · GO!" for the first two seconds
         let toast = v.toast, toastT = v.toastT;

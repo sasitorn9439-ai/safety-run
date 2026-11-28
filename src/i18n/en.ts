@@ -30,6 +30,7 @@ export const en: Dict = {
   lockBusy: 'Logging in',
   lockLocked: 'Logged in, tap to change',
   start: 'Start',
+  personalGhost: 'Show the ghost of your best run on this device',
   boardBtn: 'Leaderboard',
   howBtn: 'How to play',
   menuSmall: 'Play in moderation and rest your eyes.<br>Pause any time and come back later ❤️',
