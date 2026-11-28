@@ -130,6 +130,12 @@ li b{display:grid;place-items:center;height:36px;border-radius:8px;background:#1
 .hud-pb u{display:block;height:100%;width:0;background:var(--y);transform-origin:left;text-decoration:none}
 .hud-pb.beat{color:#3ccf7a;font-weight:600}.hud-pb.beat u{background:#3ccf7a}
 .hud-chips{position:absolute;top:108px;left:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.route-prompt,.route-status{position:absolute;bottom:24px;left:12px;right:12px;text-align:center}
+.route-prompt:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:8px;pointer-events:auto}
+.route-prompt button{min-height:52px;border:1px solid var(--y);border-radius:8px;background:#1c201a;color:#fff;font:inherit;cursor:pointer}
+.route-prompt button:last-child{border-color:#ff9d59;background:#342418}
+.route-prompt small{display:block;color:#ffd2b2;font-size:12px}
+.route-status{width:max-content;margin:auto;padding:3px 8px;border-radius:4px;background:#342418;color:#ffd2b2;font-size:13px}
 .chip{display:flex;align-items:center;gap:6px;padding:3px 10px 3px 4px;border-radius:8px;background:rgba(0,0,0,.55);border:2px solid var(--c,#ffd400);color:#fff;font:600 15px/1.2 Kanit,sans-serif;font-variant-numeric:tabular-nums}
 .chip img{width:26px;height:26px}
 .chip b{color:var(--c,#ffd400);font-size:17px}

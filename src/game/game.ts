@@ -67,6 +67,7 @@ export class Game {
     this.state = s;
     this.dirty = true;
     this.hud.show(s === 'play' || s === 'pause' || s === 'resume' || s === 'tutor');
+    if (s !== 'play') this.hud.route(null);
     this.hooks.onState(s, previous);
   }
 
@@ -220,6 +221,7 @@ export class Game {
       this.hud.tutor(t);
     } else if (this.run) {
       const v = this.run.view();
+      if (this.state === 'play') this.hud.route(v.route);
       frame = { s: v, prev: this.prev, alpha: this.alpha, playing: this.state === 'play', flash: v.flash };
       if (this.state === 'play' || this.state === 'pause' || this.state === 'resume') {
         // "ROUND n · GO!" for the first two seconds

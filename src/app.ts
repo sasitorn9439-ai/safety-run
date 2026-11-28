@@ -210,12 +210,21 @@ export async function startApp() {
   });
   addEventListener('pointerup', () => { swiping = false; });
   addEventListener('pointercancel', () => { swiping = false; });
+  for (const [id, action] of [['routeStandard', 'route-standard'], ['routeMaintenance', 'route-maintenance']] as const) {
+    $(id).addEventListener('pointerdown', e => e.stopPropagation());
+    $(id).onclick = () => game.input(action);
+  }
   const KEYS: Record<string, Action> = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', ' ': 'up', arrowdown: 'down', s: 'down' };
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && ward.ov.classList.contains('on') && wardrobe.escape()) return;
     for (const m of [news, how, prize, ward]) if (e.key === 'Escape' && m.ov.classList.contains('on')) { m.close(); return; }
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
+    if ((k === '1' || k === '2') && game.state === 'play' && game.run?.view().route === 'choice') {
+      game.input(k === '1' ? 'route-standard' : 'route-maintenance');
+      e.preventDefault();
+      return;
+    }
     if (k === 'escape' || k === 'p') {
       if (game.state === 'play' || game.state === 'resume') pauseRun(); else if (game.state === 'pause') resumeRun();
       return;

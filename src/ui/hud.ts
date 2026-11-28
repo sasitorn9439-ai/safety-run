@@ -1,5 +1,6 @@
 import { PPE, type PpeType } from '../../shared/hazards.js';
 import { OFFICER_SCORE, type PowerType, type Surprise } from '../../shared/sim.js';
+import type { RunView } from '../../shared/sim.js';
 import { ZONES } from '../../shared/zones.js';
 import { $ } from '../lib/dom.js';
 import { avatarArt, setAvatarImg } from '../lib/avatar.js';
@@ -52,6 +53,7 @@ export class Hud {
     pb: $('hudPb'), pbText: $('hudPbText'), pbBar: $('hudPbBar'), chips: $('hudChips'), zone: $('zoneBanner'), zoneNo: $('zoneNo'), zoneTh: $('zoneTh'), zoneTip: $('zoneTip'), tint: $('zoneTint'),
     shield: $('hudShield'), shieldBar: $('hudShieldBar'), toast: $('toast'), banner: $('banner'), bnMsg: $('bnMsg'), bnSub: $('bnSub'),
     officer: $('officer'), ofMsg: $('ofMsg'),
+    routePrompt: $('routePrompt'), routeStatus: $('routeStatus'),
     count: $('count'), tut: $('tut'), tutHead: $('tutHead'), tutTh: $('tutTh'), tutEn: $('tutEn'), tutOk: $('tutOk'), tutArrow: $('tutArrow'),
   };
   private slots = new Map<PpeType, HTMLElement>();
@@ -106,6 +108,11 @@ export class Hud {
   }
 
   show(on: boolean) { this.el.hud.classList.toggle('on', on); }
+
+  route(route: RunView['route']) {
+    this.el.routePrompt.hidden = route !== 'choice';
+    this.el.routeStatus.hidden = route !== 'maintenance';
+  }
 
   reset() {
     $('ofPts').textContent = t().officerPts(OFFICER_SCORE);   // the language may have changed on the menu

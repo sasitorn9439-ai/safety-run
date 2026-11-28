@@ -9,6 +9,10 @@ export const th = {
 
   /* ---------- HUD ---------- */
   hudScore: 'คะแนน',
+  routeStandard: '1 · ทางปกติ',
+  routeMaintenance: '2 · ทางซ่อมบำรุง',
+  routeRisk: 'สิ่งกีดขวางเพิ่ม · มีกล่องพิเศษ',
+  routeMaintenanceActive: 'ทางซ่อมบำรุง',
   officerHi: 'Safety Officer ทักทาย',
   officerPts: (n: number) => `+${n} คำชม`,
   tutOk: 'ผ่านแล้ว',

@@ -7,6 +7,10 @@ export const en: Dict = {
 
   /* ---------- HUD ---------- */
   hudScore: 'Score',
+  routeStandard: '1 · Standard route',
+  routeMaintenance: '2 · Maintenance route',
+  routeRisk: 'More hazards · Extra chest',
+  routeMaintenanceActive: 'Maintenance route',
   officerHi: 'Safety Officer says',
   officerPts: n => `+${n} praise`,
   tutOk: 'Nice!',
