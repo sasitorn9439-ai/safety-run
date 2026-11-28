@@ -49,7 +49,7 @@ export const SPARK_HALF_CYCLE = 48;
 export const ROW_SECONDS = 0.9;
 
 /** `audit` only exists in a tournament: another player's Spot Audit reached this player */
-export type Action = 'left' | 'right' | 'up' | 'down' | 'audit';
+export type Action = 'left' | 'right' | 'up' | 'down' | 'audit' | 'route-standard' | 'route-maintenance';
 /** [tick, action] or [tick, answer index] */
 export type InputEntry = readonly [tick: number, action: Action | number];
 export type Beep = (freq: number, dur?: number, type?: OscillatorType, vol?: number) => void;
@@ -129,11 +129,16 @@ export const REVIVE_INV_SECONDS = 3;
  * verifies. Bump it for any change to what the sim does, and keep the older behaviour behind `rules`.
  *   1: before the bonus question gave invincibility; 2 s of it after a revive
  *   2: BONUS_INV_SECONDS after every bonus question, plus BONUS_SPRINT_SECONDS of sprint for a right one; REVIVE_INV_SECONDS after a revive
+ *   3: optional maintenance routes in solo runs
  */
-export const RULES = 2;
-export type Rules = 1 | 2;
+export const RULES = 3;
+export type Rules = 1 | 2 | 3;
 /** the rules a submitted run asked for; a body without one comes from a build before versioning, which played by 1 */
-export const rulesOf = (v: unknown): Rules | null => v == null ? 1 : v === 1 || v === 2 ? v : null;
+export const rulesOf = (v: unknown): Rules | null => v == null ? 1 : v === 1 || v === 2 || v === 3 ? v : null;
+
+const ROUTE_INTERVAL = 1500;
+const ROUTE_CHOICE_METRES = 120;
+const MAINTENANCE_METRES = 360;
 
 /**
  * A cosmetic loot box: pure collectible, it never touches the score, so a run with or without one replays to the same points.
@@ -206,6 +211,7 @@ export interface RunView {
   slow: number; magnet: number; lift: number; hearts: number;
   /** a bonus coin was just touched: answer it (same `answer` call as a revive) for the points, or let it time out */
   pendingBonus: BonusQuiz | null;
+  route: 'choice' | 'maintenance' | null;
   /** tournament only */
   tour: TourView | null;
 }
@@ -321,6 +327,10 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
   // tournament: its own random streams, so the track (main stream) stays the same for every player whatever they answer
   const tour = opts.tour ?? null;
   const rules = opts.rules ?? RULES;
+  const routesEnabled = rules >= 3 && !tour && !opts.daily && !opts.movementOnly;
+  let nextRoute = (Math.floor(dist / ROUTE_INTERVAL) + 1) * ROUTE_INTERVAL;
+  let maintenanceEnd = 0, maintenanceLoot = false;
+  const routeOpen = () => routesEnabled && dist >= nextRoute && dist < nextRoute + ROUTE_CHOICE_METRES;
   const tourZone = tour && tour.stage !== 'tour' ? ZONES.findIndex(z => z.id === tour.stage) : -1;
   const zoneOf = (d: number) => (tourZone >= 0 ? { index: tourZone, zone: ZONES[tourZone]!, n: 1 } : zoneAt(d));
   const itemRandom = seededRandom(seed ^ 0x165667b1), gateRandom = seededRandom(seed ^ 0xd3a2646c);
@@ -373,6 +383,7 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
   function spawn() {
     const zone = zoneOf(dist).zone;
     let id = weighted(zone.patterns, random());
+    if (dist < maintenanceEnd && id === 'single') id = 'double';
     if (openingComboPending && dist >= 200) {
       id = 'jumpslide';
       openingComboPending = false;
@@ -446,9 +457,13 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
       else objs.push({ k: 'coin', l: c.l, z: c.z });
     });
     // a loot box floats halfway between two coins in the middle of the trail, so it adds to the run and takes nothing away
-    if (lootArmed && trail.length >= 3) {
+    if ((lootArmed || maintenanceLoot) && trail.length >= 3) {
       const a = trail[trail.length >> 1]!, b = trail[(trail.length >> 1) - 1]!;
-      if (a.l === b.l) { objs.push({ k: 'loot', l: a.l, z: (a.z + b.z) / 2 }); lootArmed = false; }
+      if (a.l === b.l) {
+        objs.push({ k: 'loot', l: a.l, z: (a.z + b.z) / 2 });
+        if (maintenanceLoot) maintenanceLoot = false;
+        else lootArmed = false;
+      }
     }
     openingPending = false;
     // a question card fills all three lanes just past the pattern: nobody misses a question
@@ -676,6 +691,8 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
     } else if (sprint > 0) dz *= SPRINT_FACTOR;   // a right bonus answer
     sprint = Math.max(0, sprint - dt);
     dist += dz;
+    if (routesEnabled && dist >= nextRoute + ROUTE_CHOICE_METRES) nextRoute += ROUTE_INTERVAL;
+    if (maintenanceLoot && dist >= maintenanceEnd) maintenanceLoot = false;
     slow = Math.max(0, slow - dt); magnet = Math.max(0, magnet - dt); leftT += dt;
     if (comboT > 0 && (comboT -= dt) <= 0) combo = 0;
     if (dbl > 0) { dbl -= dt; dblAcc += dz; while (dblAcc >= METRES_PER_POINT) { earn('extra', 1); dblAcc -= METRES_PER_POINT; } }
@@ -749,6 +766,15 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
     get finished() { return isFinished(); },
     input(action) {
       if (isFinished() || pendingBonus) return false;
+      if (action === 'route-standard' || action === 'route-maintenance') {
+        if (!routeOpen()) return false;
+        nextRoute += ROUTE_INTERVAL;
+        if (action === 'route-maintenance') {
+          maintenanceEnd = dist + MAINTENANCE_METRES;
+          maintenanceLoot = true;
+        }
+        return true;
+      }
       if (action === 'audit') {
         if (!tour || gate) return false;
         startGate(true);
@@ -795,6 +821,7 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
     view: () => ({
       dist, lane, px, py, vy, slide, objs, got, shield, inv, revives, coins, bonus, earned, toast, toastT, flash, sur, dbl, hitKind,
       zone: zoneOf(dist).index, zoneN: zoneOf(dist).n, stageZone: tourZone, combo, mult: mult(), comboT, slow, magnet, lift, hearts, pendingBonus,
+      route: pendingBonus ? null : routeOpen() ? 'choice' : dist < maintenanceEnd ? 'maintenance' : null,
       tour: tour && {
         ticksLeft: Math.max(0, tour.durationTicks - tick), gate,
         sprint, think, stun, loto, buddy, correct: correctN, wrong: wrongN, crashes,

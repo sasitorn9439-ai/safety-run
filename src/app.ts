@@ -8,6 +8,7 @@ import { Sfx } from './lib/audio.js';
 import { $, digitsOnly, esc } from './lib/dom.js';
 import { LS } from './lib/storage.js';
 import { Game, type GameState, type Pending, type Session } from './game/game.js';
+import { savePersonalGhost } from './game/personal-ghost.js';
 import { createRenderer, type GameRenderer } from './render/index.js';
 import { Hud } from './ui/hud.js';
 import { Tally } from './ui/tally.js';
@@ -162,6 +163,12 @@ export async function startApp() {
   const newsVersion = $('newsOv').dataset.version!;
   const news = menuModal('news', () => LS.set('srNewsSeen', newsVersion));
   if (LS.get<string>('srNewsSeen') !== newsVersion) news.open();
+  const ghostToggle = $<HTMLInputElement>('personalGhost');
+  game.showPersonalGhost = ghostToggle.checked = LS.get<boolean>('srShowPersonalGhost') !== false;
+  ghostToggle.onchange = () => {
+    game.showPersonalGhost = ghostToggle.checked;
+    LS.set('srShowPersonalGhost', ghostToggle.checked);
+  };
 
   /** "N points to rank k": how close the run was to the next place on the board (a nudge to try once more) */
   async function showGap(score: number) {
@@ -240,12 +247,21 @@ export async function startApp() {
   });
   addEventListener('pointerup', () => { swiping = false; });
   addEventListener('pointercancel', () => { swiping = false; });
+  for (const [id, action] of [['routeStandard', 'route-standard'], ['routeMaintenance', 'route-maintenance']] as const) {
+    $(id).addEventListener('pointerdown', e => e.stopPropagation());
+    $(id).onclick = () => game.input(action);
+  }
   const KEYS: Record<string, Action> = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', ' ': 'up', arrowdown: 'down', s: 'down' };
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && ward.ov.classList.contains('on') && wardrobe.escape()) return;
     for (const m of [news, how, prize, ward, missions, daily]) if (e.key === 'Escape' && m.ov.classList.contains('on')) { m.close(); return; }
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
+    if ((k === '1' || k === '2') && game.state === 'play' && game.run?.view().route === 'choice') {
+      game.input(k === '1' ? 'route-standard' : 'route-maintenance');
+      e.preventDefault();
+      return;
+    }
     if (k === 'escape' || k === 'p') {
       if (game.state === 'play' || game.state === 'resume') pauseRun(); else if (game.state === 'pause') resumeRun();
       return;
@@ -427,9 +443,12 @@ export async function startApp() {
     try {
       const r = await api<FinishResp>('/api/finish', { id: p.id, run: p.run, token: p.token, ticks: p.ticks, inputs: p.inputs, rules: p.rules ?? 1 });
       if (r.ok) {
+        const courseDay = r.courseDay ?? p.courseDay;
+        if (!courseDay && p.ticks && p.inputs && r.score != null) {
+          savePersonalGhost(p.id, { seed: p.seed, ticks: p.ticks, inputs: p.inputs, rules: p.rules ?? 1, score: r.score });
+        }
         LS.set('srPending', null); game.sess = null;
         void loadWardrobe(p.id);                        // boxes picked up on this run count now that it verified
-        const courseDay = r.courseDay ?? p.courseDay;
         $('doneHead').textContent = courseDay ? `${t().dailyTitle} · ${dailyDate(courseDay)}` : t().submittedRun(r.used!);
         $('doneScore').textContent = t().thisRun(r.score!);
         $('doneRank').textContent = t().bestOf(avName(p.avatar), r.best!);

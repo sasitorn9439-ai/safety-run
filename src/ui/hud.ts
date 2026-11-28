@@ -1,11 +1,13 @@
 import { PPE, type PpeType } from '../../shared/hazards.js';
 import { OFFICER_SCORE, type PowerType, type Surprise } from '../../shared/sim.js';
+import type { RunView } from '../../shared/sim.js';
 import { ZONES } from '../../shared/zones.js';
 import { $ } from '../lib/dom.js';
 import { avatarArt, setAvatarImg } from '../lib/avatar.js';
 import { drawCoin, ppeIcon } from '../render/draw.js';
 import { drawPowerIcon } from '../render/power-icons.js';
 import { STEPS, type Tutorial } from '../game/tutorial.js';
+import type { EmergencyStatus } from '../game/emergency-zone.js';
 import { getLang, t } from '../i18n/index.js';
 import { tr } from '../i18n/content.js';
 
@@ -52,6 +54,8 @@ export class Hud {
     pb: $('hudPb'), pbText: $('hudPbText'), pbBar: $('hudPbBar'), chips: $('hudChips'), zone: $('zoneBanner'), zoneNo: $('zoneNo'), zoneTh: $('zoneTh'), zoneTip: $('zoneTip'), tint: $('zoneTint'),
     shield: $('hudShield'), shieldBar: $('hudShieldBar'), toast: $('toast'), banner: $('banner'), bnMsg: $('bnMsg'), bnSub: $('bnSub'),
     officer: $('officer'), ofMsg: $('ofMsg'),
+    routePrompt: $('routePrompt'), routeStatus: $('routeStatus'),
+    emergencyLight: $('emergencyLight'), emergencyStatus: $('emergencyStatus'),
     count: $('count'), tut: $('tut'), tutHead: $('tutHead'), tutTh: $('tutTh'), tutEn: $('tutEn'), tutOk: $('tutOk'), tutArrow: $('tutArrow'),
   };
   private slots = new Map<PpeType, HTMLElement>();
@@ -107,7 +111,13 @@ export class Hud {
 
   show(on: boolean) { this.el.hud.classList.toggle('on', on); }
 
+  route(route: RunView['route']) {
+    this.el.routePrompt.hidden = route !== 'choice';
+    this.el.routeStatus.hidden = route !== 'maintenance';
+  }
+
   reset() {
+    this.emergency({ kind: 'clear' });
     $('ofPts').textContent = t().officerPts(OFFICER_SCORE);   // the language may have changed on the menu
     const l = this.last;
     l.score = l.coins = l.dbl = l.shield = l.toastOp = -1; l.toast = ''; l.ppe = ''; l.sur = null; l.closing = false;
@@ -122,6 +132,15 @@ export class Hud {
     this.el.tint.style.background = 'transparent'; this.el.tint.classList.remove('pulse');
     this.el.pb.classList.remove('on', 'beat');
     for (const k of this.chips.keys()) this.setChip(k, '', false);
+  }
+
+  emergency(status: EmergencyStatus) {
+    const { emergencyLight, emergencyStatus } = this.el;
+    const blackout = status.kind === 'blackout';
+    emergencyLight.classList.toggle('on', blackout);
+    emergencyStatus.hidden = status.kind === 'clear';
+    const label = blackout ? t().blackoutTimer(status.seconds) : status.kind === 'warning' ? t().blackoutWarning : '';
+    if (emergencyStatus.textContent !== label) emergencyStatus.textContent = label;
   }
 
   /** The area banner and the coloured light of the area; shown when the run enters a new one. */

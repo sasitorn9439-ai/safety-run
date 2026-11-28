@@ -9,6 +9,12 @@ export const th = {
 
   /* ---------- HUD ---------- */
   hudScore: 'คะแนน',
+  routeStandard: '1 · ทางปกติ',
+  routeMaintenance: '2 · ทางซ่อมบำรุง',
+  routeRisk: 'สิ่งกีดขวางเพิ่ม · มีกล่องพิเศษ',
+  routeMaintenanceActive: 'ทางซ่อมบำรุง',
+  blackoutWarning: 'ไฟกำลังจะดับ เตรียมวิ่งใต้ไฟฉุกเฉิน',
+  blackoutTimer: (seconds: number) => `ไฟฉุกเฉิน · เหลือ ${seconds} วิ`,
   officerHi: 'Safety Officer ทักทาย',
   officerPts: (n: number) => `+${n} คำชม`,
   tutOk: 'ผ่านแล้ว',
@@ -32,6 +38,7 @@ export const th = {
   lockBusy: 'กำลังล็อคอิน',
   lockLocked: 'ล็อคอินแล้ว แตะเพื่อเปลี่ยนรหัส',
   start: 'เริ่มวิ่ง',
+  personalGhost: 'แสดงเงารอบที่ดีที่สุดบนเครื่องนี้',
   boardBtn: 'ดูอันดับ',
   dailyTitle: 'สนามประจำวัน',
   dailyPlay: 'ลงสนามวันนี้',
