@@ -7,6 +7,8 @@ export const en: Dict = {
 
   /* ---------- HUD ---------- */
   hudScore: 'Score',
+  blackoutWarning: 'Power outage ahead. Follow the emergency lights.',
+  blackoutTimer: seconds => `Emergency lighting · ${seconds}s left`,
   officerHi: 'Safety Officer says',
   officerPts: n => `+${n} praise`,
   tutOk: 'Nice!',

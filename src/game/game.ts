@@ -4,6 +4,7 @@ import type { Sfx } from '../lib/audio.js';
 import type { Frame, GameRenderer, PrevState, SceneState } from '../render/types.js';
 import type { Hud } from '../ui/hud.js';
 import { Tutorial } from './tutorial.js';
+import { EmergencyZone } from './emergency-zone.js';
 
 export type GameState = 'menu' | 'tutor' | 'play' | 'pause' | 'resume' | 'over';
 
@@ -50,6 +51,7 @@ export class Game {
   private lastT = 0;
   private dirty = true;
   private bonusOpen = false;
+  private emergency: EmergencyZone | null = null;
 
   constructor(private sfx: Sfx, private renderer: GameRenderer, private hud: Hud, private hooks: GameHooks) {}
 
@@ -73,6 +75,7 @@ export class Game {
   private clear() {
     this.run = null; this.tutorial = null; this.acc = 0; this.alpha = 1; this.bonusOpen = false;
     this.hud.reset();
+    this.emergency = null;
   }
 
   /** first = true → practice round before the scored run */
@@ -91,6 +94,7 @@ export class Game {
     // dev only: `?start=3000` starts part-way down the corridor to look at a later area (the server replays from 0, so such a score is rejected)
     const startDist = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('start')) || 0 : 0;
     this.run = createRun(this.sess.seed, this.sfx.beep, e => this.onSimEvent(e), { startDist });
+    this.emergency = new EmergencyZone(this.sess.seed, startDist);
     this.inputs = [];
     this.loot = 0;
     this.acc = 0; this.alpha = 1;
@@ -220,6 +224,7 @@ export class Game {
       this.hud.tutor(t);
     } else if (this.run) {
       const v = this.run.view();
+      if (this.emergency) this.hud.emergency(this.emergency.update(v.dist, this.run.tick));
       frame = { s: v, prev: this.prev, alpha: this.alpha, playing: this.state === 'play', flash: v.flash };
       if (this.state === 'play' || this.state === 'pause' || this.state === 'resume') {
         // "ROUND n · GO!" for the first two seconds

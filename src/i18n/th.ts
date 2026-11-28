@@ -9,6 +9,8 @@ export const th = {
 
   /* ---------- HUD ---------- */
   hudScore: 'คะแนน',
+  blackoutWarning: 'ไฟกำลังจะดับ เตรียมวิ่งใต้ไฟฉุกเฉิน',
+  blackoutTimer: (seconds: number) => `ไฟฉุกเฉิน · เหลือ ${seconds} วิ`,
   officerHi: 'Safety Officer ทักทาย',
   officerPts: (n: number) => `+${n} คำชม`,
   tutOk: 'ผ่านแล้ว',
