@@ -66,7 +66,7 @@ export async function finish(store: Store, b: Json): Promise<Reply> {
     if (rules == null) return reply(400, { error: 'invalid_replay' });
     const replay = replayRun(p.seed, ticks, b.inputs, rules);
     if (replay == null) return reply(400, { error: 'invalid_replay' });
-    const saved = await store.finishRun(run, { score: replay.score, secs: Math.round((ticks as number) * STEP), dist: replay.dist, loot: replay.loot });
+    const saved = await store.finishRun(run, { ...replay, secs: Math.round((ticks as number) * STEP) });
     if (saved != null) final = saved;
     else {
       const existing = await store.runScore(run);
@@ -146,7 +146,13 @@ export async function wardrobe(store: Store, b: Json): Promise<Reply> {
   const id = normId(b.id);
   if (!await idOk(store, id)) return reply(400, { error: 'bad_id' });
   await store.init();
-  await settlePastSeasons(store, seasonAt(Date.now()));
+  const season = seasonAt(Date.now());
+  await settlePastSeasons(store, season);
+  if (b.action === 'missions') return reply(200, {
+    progress: season ? await store.weeklyMissions(id, season) : null,
+    resetAt: season?.end.toISOString() ?? new Date(FIRST_SEASON_START).toISOString(),
+  });
+  if (season && (b.action === undefined || b.action === 'get' || b.action === 'open')) await store.weeklyMissions(id, season);
   const read = async () => {
     const s = await store.wardrobe(id);
     return { opened: s.opened.length, w: wardrobeFrom(s.earned, s.opened, s.equipped, s.runs) };

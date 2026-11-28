@@ -1,5 +1,6 @@
 import postgres from 'postgres';
-import { SEASON_PRIZES, type SeasonWindow } from '../shared/seasons.js';
+import { FIRST_SEASON_START, SEASON_PRIZES, type SeasonWindow } from '../shared/seasons.js';
+import { WEEKLY_MISSIONS, type MissionProgress } from '../shared/missions.js';
 import type { BoardEntry, Store } from './store.js';
 
 export function createPostgresStore(url: string): Store {
@@ -29,6 +30,7 @@ export function createPostgresStore(url: string): Store {
        and to_regclass('safety_run_settled_seasons') is not null
        and to_regclass('safety_run_announce_audio') is not null
        and exists (select 1 from pg_attribute where attrelid = to_regclass('safety_run_runs') and attname = 'dist' and not attisdropped)
+       and exists (select 1 from pg_attribute where attrelid = to_regclass('safety_run_runs') and attname = 'mission_ppe_sets' and not attisdropped)
        and exists (select 1 from pg_attribute where attrelid = to_regclass('safety_run_cosmetics') and attname = 'dupe' and not attisdropped) as ok`
     .then(([r]) => !!r?.ok);
 
@@ -71,6 +73,8 @@ export function createPostgresStore(url: string): Store {
           await tx`alter table safety_run_runs add column if not exists loot smallint not null default 0`;
           // metres run, from the verified replay (null for runs finished before it was recorded)
           await tx`alter table safety_run_runs add column if not exists dist integer`;
+          await tx`alter table safety_run_runs add column if not exists mission_ppe_sets integer not null default 0`;
+          await tx`alter table safety_run_runs add column if not exists mission_near_misses integer not null default 0`;
           await tx`alter table safety_run_players add column if not exists equipped jsonb not null default '{}'::jsonb`;
           // one row per opened box: (emp_id, box_no) unique stops two devices opening the same box. A box can repeat an item
           // the player has (dupe); every 5 duplicates make a free box.
@@ -95,6 +99,9 @@ export function createPostgresStore(url: string): Store {
           await tx`create table if not exists safety_run_settled_seasons (starts_at timestamptz primary key)`;
           await tx`alter table safety_run_settled_seasons enable row level security`;
           await tx`alter table safety_run_box_grants add column if not exists season_start timestamptz references safety_run_settled_seasons (starts_at)`;
+          await tx`alter table safety_run_box_grants add column if not exists mission_week timestamptz`;
+          await tx`alter table safety_run_box_grants add column if not exists mission_key text`;
+          await tx`create unique index if not exists safety_run_box_grants_mission on safety_run_box_grants (emp_id, mission_week, mission_key) where mission_key is not null`;
           await tx`create index if not exists safety_run_runs_scored_at on safety_run_runs (finished_at) where score is not null and game_seed is not null`;
           // narration clips for /announce (mp3 bytes), keyed by a hash of voice + text
           await tx`create table if not exists safety_run_announce_audio (
@@ -144,7 +151,8 @@ export function createPostgresStore(url: string): Store {
     },
 
     async finishRun(runId, f) {
-      const [saved] = await sql`update safety_run_runs set score = ${f.score}, secs = ${f.secs}, loot = ${f.loot}, dist = ${f.dist}, finished_at = clock_timestamp()
+      const [saved] = await sql`update safety_run_runs set score = ${f.score}, secs = ${f.secs}, loot = ${f.loot}, dist = ${f.dist}, finished_at = clock_timestamp(),
+        mission_ppe_sets = ${f.missions?.ppeSets ?? 0}, mission_near_misses = ${f.missions?.nearMisses ?? 0}
         where id = ${runId} and score is null returning score`;
       return saved ? saved.score : null;
     },
@@ -170,6 +178,29 @@ export function createPostgresStore(url: string): Store {
     async lastSettledSeason() {
       const [row] = await sql<{ last: Date | null }[]>`select max(starts_at) as last from safety_run_settled_seasons`;
       return row.last;
+    },
+
+    async weeklyMissions(id, season) {
+      const first = new Date(FIRST_SEASON_START);
+      const { ppeSets, nearMisses } = WEEKLY_MISSIONS;
+      const [progress] = await sql<MissionProgress[]>`with weeks as (
+        select date_bin('7 days', finished_at, ${first}::timestamptz) as week,
+          sum(mission_ppe_sets)::int as ppe_sets, sum(mission_near_misses)::int as near_misses
+        from safety_run_runs where emp_id = ${id} and game_seed is not null and score is not null
+          and finished_at >= ${first} and finished_at < ${season.end}
+        group by 1
+      ), rewards as (
+        insert into safety_run_box_grants (emp_id, n, mission_week, mission_key)
+        select ${id}, mission.chests, weeks.week, mission.key
+        from weeks cross join lateral (values
+          ('ppeSets', ppe_sets, ${ppeSets.goal}::int, ${ppeSets.chests}::smallint),
+          ('nearMisses', near_misses, ${nearMisses.goal}::int, ${nearMisses.chests}::smallint)
+        ) mission(key, progress, goal, chests)
+        where mission.progress >= mission.goal
+        on conflict (emp_id, mission_week, mission_key) where mission_key is not null do nothing
+      )
+      select ppe_sets as "ppeSets", near_misses as "nearMisses" from weeks where week = ${season.start}`;
+      return progress ?? { ppeSets: 0, nearMisses: 0 };
     },
 
     async settleSeason(season) {

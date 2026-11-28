@@ -1,5 +1,6 @@
 import { RULES, type Action } from '../shared/sim.js';
 import { SEASON_PRIZES } from '../shared/seasons.js';
+import { MISSION_KEYS, WEEKLY_MISSIONS, type MissionProgress } from '../shared/missions.js';
 import { api, isFinalFinishError, type BoardResp, type FinishResp, type StartResp } from './lib/api.js';
 import { avImg } from './lib/avatar.js';
 import { Sfx } from './lib/audio.js';
@@ -118,7 +119,7 @@ export async function startApp() {
   }
 
   /* ---------- how to play, prizes and what's new: modals over the menu ---------- */
-  function menuModal(name: 'how' | 'news' | 'prize' | 'ward', onClose = () => {}, onOpen = () => {}) {
+  function menuModal(name: 'how' | 'news' | 'prize' | 'ward' | 'missions', onClose = () => {}, onOpen = () => {}) {
     const ov = $(name + 'Ov');
     const close = () => { ov.classList.remove('on'); $(name + 'Btn').focus(); onClose(); };
     const open = () => { onOpen(); ov.classList.add('on'); $(name + 'Close').focus({ preventScroll: true }); ov.querySelector('.card')!.scrollTop = 0; };
@@ -128,6 +129,33 @@ export async function startApp() {
     return { ov, open, close };
   }
   const how = menuModal('how'), prize = menuModal('prize'), ward = menuModal('ward', wardrobe.close, wardrobe.open);
+  let missionRequest = 0;
+  const missions = menuModal('missions', () => { missionRequest++; }, () => { void showMissions(++missionRequest); });
+  async function showMissions(request: number) {
+    const note = $('missionsNote'), list = $('missionList'), id = typedId();
+    list.replaceChildren();
+    if (!id) { note.textContent = t().missionsLogin; return; }
+    note.textContent = t().loading;
+    try {
+      const r = await api<{ progress: MissionProgress | null; resetAt: string }>('/api/wardrobe', { id, action: 'missions' });
+      if (request !== missionRequest) return;
+      if (!r.ok || !r.resetAt) { note.textContent = errText(r.error); return; }
+      const date = new Intl.DateTimeFormat(getLang(), { dateStyle: 'medium', timeZone: 'Asia/Bangkok' }).format(new Date(r.resetAt));
+      const progress = r.progress;
+      note.textContent = progress ? t().missionsReset(date) : t().missionsStart(date);
+      if (!progress) return;
+      for (const key of MISSION_KEYS) {
+        const { goal, chests } = WEEKLY_MISSIONS[key];
+        const value = Math.min(goal, progress[key]);
+        const row = document.createElement('div');
+        row.className = 'mission';
+        row.innerHTML = `<b>${esc(t().missionNames[key])}</b><span>${value} / ${goal}</span>
+          <progress aria-label="${esc(t().missionNames[key])}" max="${goal}" value="${value}"></progress>
+          <small>${esc(value === goal ? t().missionAwarded(chests) : t().missionReward(chests))}</small>`;
+        list.append(row);
+      }
+    } catch { if (request === missionRequest) note.textContent = t().noConn; }
+  }
   // what's new opens by itself once per version
   const newsVersion = $('newsOv').dataset.version!;
   const news = menuModal('news', () => LS.set('srNewsSeen', newsVersion));
@@ -213,7 +241,7 @@ export async function startApp() {
   const KEYS: Record<string, Action> = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', ' ': 'up', arrowdown: 'down', s: 'down' };
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && ward.ov.classList.contains('on') && wardrobe.escape()) return;
-    for (const m of [news, how, prize, ward]) if (e.key === 'Escape' && m.ov.classList.contains('on')) { m.close(); return; }
+    for (const m of [news, how, prize, ward, missions]) if (e.key === 'Escape' && m.ov.classList.contains('on')) { m.close(); return; }
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
     if (k === 'escape' || k === 'p') {

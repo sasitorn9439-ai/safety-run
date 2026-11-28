@@ -145,7 +145,7 @@ export const LOOT_GAP = 500, LOOT_CHANCE = 0.25;
 
 /** Things the renderer may want to react to (particles, shake). Purely cosmetic: never feeds back into the sim. */
 export type SimEvent =
-  | { type: 'pickup' } | { type: 'coin' } | { type: 'saved' } | { type: 'near' } | { type: 'bonus' } | { type: 'loot' }
+  | { type: 'pickup' } | { type: 'coin' } | { type: 'saved' } | { type: 'near' } | { type: 'bonus' } | { type: 'loot' } | { type: 'ppe-set' }
   | { type: 'power'; t: PowerType }
   | { type: 'crash'; kind: HazardKind };
 export type Emit = (event: SimEvent) => void;
@@ -703,7 +703,7 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
       if (o.k === 'coin') { o.gone = true; coins++; earn('coin', COIN_SCORE * m); beep(1180, 0.04, 'triangle', 0.05); emit({ type: 'coin' }); continue; }
       if (o.k === 'ppe') {
         o.gone = true; got.add(o.p); if (!tour) earn('ppe', PPE_SCORE * m); beep(880, 0.07, 'triangle'); emit({ type: 'pickup' });
-        if (got.size === 5) { got.clear(); shield = 8; say('FULL PPE! โล่กันชน 1 ครั้ง', 2); beep(1320, 0.2, 'triangle'); }
+        if (got.size === 5) { got.clear(); shield = 8; emit({ type: 'ppe-set' }); say('FULL PPE! โล่กันชน 1 ครั้ง', 2); beep(1320, 0.2, 'triangle'); }
         continue;
       }
       if (o.k === 'power') { o.gone = true; takePower(o.t); continue; }
@@ -811,10 +811,14 @@ export function replayTour(seed: number, tour: TourOptions, inputs: unknown): { 
 }
 
 /** Re-plays a submitted run: its score, how far it got (whole metres) and how many loot boxes were picked up; null if the replay is malformed. */
-export function replayRun(seed: number, ticks: unknown, inputs: unknown, rules: Rules = RULES): { score: number; dist: number; loot: number } | null {
-  let loot = 0;
-  const game = createRun(seed, undefined, e => { if (e.type === 'loot') loot++; }, { rules });
-  return replayInto(game, ticks, inputs) ? { score: game.score(), dist: Math.floor(game.view().dist), loot } : null;
+export function replayRun(seed: number, ticks: unknown, inputs: unknown, rules: Rules = RULES) {
+  let loot = 0, ppeSets = 0, nearMisses = 0;
+  const game = createRun(seed, undefined, e => {
+    if (e.type === 'loot') loot++;
+    else if (e.type === 'ppe-set') ppeSets++;
+    else if (e.type === 'near') nearMisses++;
+  }, { rules });
+  return replayInto(game, ticks, inputs) ? { score: game.score(), dist: Math.floor(game.view().dist), loot, missions: { ppeSets, nearMisses } } : null;
 }
 
 /** Re-plays a submitted run. Returns the score, or null if the replay is malformed. */

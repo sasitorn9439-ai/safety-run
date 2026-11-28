@@ -1,17 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DUPES_PER_BOX } from '../src/cosmetics/wardrobe.js';
-import { SEASON_PRIZES, type SeasonWindow } from '../shared/seasons.js';
+import { SEASON_PRIZES, seasonAt, type SeasonWindow } from '../shared/seasons.js';
+import { MISSION_KEYS, WEEKLY_MISSIONS, type MissionProgress } from '../shared/missions.js';
 import type { AdminRow, Store } from './store.js';
 
 interface Run {
   id: number; empId: string; runNo: number; name: string; tokenHash: string; startedAt: number;
   score: number | null; seed: number; finishedAt: number | null; secs: number | null; loot: number; dist: number | null;
+  missions?: MissionProgress;
 }
 
 interface Saved {
   runs: Run[]; opened: [string, { item: string; dupe: boolean }[]][]; worn: [string, Record<string, string>][];
   granted: [string, number][]; avatars: [string, number][]; hidden: string[]; nextId: number; lastSettledSeason: number | null;
+  missionRewards: string[];
 }
 
 /**
@@ -29,6 +32,7 @@ export function createMemoryStore(file?: string): Store {
   const runs: Run[] = saved.runs ?? [];
   const opened = new Map(saved.opened), worn = new Map(saved.worn);
   let granted = new Map(saved.granted);
+  let missionRewards = new Set(saved.missionRewards);
   const avatars = new Map(saved.avatars);
   const hidden = new Set(saved.hidden);
   let lastSettledSeason = saved.lastSettledSeason ?? null;
@@ -37,9 +41,9 @@ export function createMemoryStore(file?: string): Store {
   const audio = new Map<string, Buffer>();
 
   // written to a temp file and renamed, so a restart mid-write never leaves half a file
-  const save = (boxGrants = granted, settled = lastSettledSeason) => {
+  const save = (boxGrants = granted, settled = lastSettledSeason, rewards = missionRewards) => {
     if (!file) return;
-    const data: Saved = { runs, opened: [...opened], worn: [...worn], granted: [...boxGrants], avatars: [...avatars], hidden: [...hidden], nextId, lastSettledSeason: settled };
+    const data: Saved = { runs, opened: [...opened], worn: [...worn], granted: [...boxGrants], avatars: [...avatars], hidden: [...hidden], nextId, lastSettledSeason: settled, missionRewards: [...rewards] };
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file + '.tmp', JSON.stringify(data));
     fs.renameSync(file + '.tmp', file);
@@ -86,6 +90,7 @@ export function createMemoryStore(file?: string): Store {
       const r = runs.find(x => String(x.id) === runId);
       if (!r || r.score != null) return null;
       r.score = f.score; r.secs = f.secs; r.finishedAt = Date.now(); r.loot = f.loot; r.dist = f.dist;
+      r.missions = f.missions;
       save();
       return f.score;
     },
@@ -104,6 +109,34 @@ export function createMemoryStore(file?: string): Store {
       };
     },
     async lastSettledSeason() { return lastSettledSeason == null ? null : new Date(lastSettledSeason); },
+    async weeklyMissions(id, season) {
+      const weeks = new Map<number, MissionProgress>();
+      for (const r of runs) {
+        if (r.empId !== id || r.seed == null || r.finishedAt == null || !r.missions) continue;
+        const week = seasonAt(r.finishedAt);
+        if (!week || week.start > season.start) continue;
+        const progress = weeks.get(+week.start) ?? { ppeSets: 0, nearMisses: 0 };
+        for (const key of MISSION_KEYS) progress[key] += r.missions[key];
+        weeks.set(+week.start, progress);
+      }
+      const rewards = new Set(missionRewards);
+      let boxes = 0;
+      for (const [week, progress] of weeks) {
+        for (const key of MISSION_KEYS) {
+          const mission = WEEKLY_MISSIONS[key], claim = `${id}:${week}:${key}`;
+          if (progress[key] < mission.goal || rewards.has(claim)) continue;
+          rewards.add(claim);
+          boxes += mission.chests;
+        }
+      }
+      if (boxes) {
+        const nextGrants = new Map(granted).set(id, (granted.get(id) ?? 0) + boxes);
+        save(nextGrants, lastSettledSeason, rewards);
+        granted = nextGrants;
+        missionRewards = rewards;
+      }
+      return weeks.get(+season.start) ?? { ppeSets: 0, nearMisses: 0 };
+    },
     async settleSeason(season) {
       if (lastSettledSeason != null && +season.start <= lastSettledSeason) return;
       const boxGrants = new Map(granted);
