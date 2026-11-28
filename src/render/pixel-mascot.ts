@@ -3,7 +3,7 @@
  *   'flat'    the flat 2D mascot (head, cape, mitts, shoes), drawn by code (src/render/flat/), the default
  *   'smooth'  the stubby mascot as smooth outlined curves   (assets/mascot-vector/vector.json)
  *   'pixel'   the stubby mascot as exact pixel rectangles   (assets/mascot-pixel/vector.json)
- *   'low-poly' the original mascot baked from a faceted 3D model (assets/mascot-low-poly/)
+ *   'low-poly' the original mascot drawn with flat polygon faces (assets/mascot-low-poly/)
  * Each set says how many frames it has and which ranges are takeoff/rise/…/recover (FrameConfig), so the frame picker is generic.
  */
 import { DEFAULT_LOOK } from '../cosmetics/skins.js';

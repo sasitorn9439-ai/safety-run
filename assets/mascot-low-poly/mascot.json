@@ -1,8 +1,9 @@
 {
   "name": "safety-run-mascot-low-poly",
   "version": 1,
-  "view": "Seen from behind and ~11° above, like the game camera; long lens (nearly orthographic). The mascot runs away from the camera.",
-  "howToUse": "Each animation is a grid sheet (row-major, frame size = cell). Place the sprite so `anchor` (the feet) sits on the ground point and scale by (game u in px) / unit. Sprites are not trimmed.",
+  "style": "2D artwork with faceted coloring based on the rear-view concept",
+  "view": "From behind, like the game camera. The mascot runs away from the camera.",
+  "howToUse": "Each animation is a grid sheet (row-major, frame size = cell). Place the sprite so `anchor` (the feet) sits on the ground point and scale by (game u in px) / unit. Squash, stretch, lean and cape flutter are already drawn into the frames: play them as they are, do not scale or rotate the sprite. Sprites are not trimmed.",
   "variants": {
     "256": {
       "cell": {
@@ -36,7 +37,7 @@
       "fps": 10,
       "loop": true,
       "tags": {},
-      "note": "Standing, breathing; used on the menu and before the run starts."
+      "note": "Standing and breathing; menu and the moment before the run starts."
     },
     "run": {
       "image": "run.png",
@@ -55,7 +56,7 @@
           8
         ]
       },
-      "note": "Running away from the camera. One loop = two steps. Frame 0 = left foot forward, frame 8 = right foot forward."
+      "note": "Running away from the camera. One loop = two steps. Body bob, lean and cape flutter are drawn in."
     },
     "jump": {
       "image": "jump.png",
@@ -86,7 +87,7 @@
           15
         ]
       },
-      "note": "takeoff→rise while vy > 0, apex near vy = 0, fall while vy < 0 (hold the last fall frame), land plays when it touches down."
+      "note": "takeoff→rise while vy > 0, apex near vy = 0, fall while vy < 0 (hold the last fall frame), land plays on touchdown. The sprite already contains the squash and stretch; the game only moves it up and down."
     },
     "slide": {
       "image": "slide.png",
@@ -109,33 +110,33 @@
           13
         ]
       },
-      "note": "Slides under low pipes. Total duration should match SLIDE_SECONDS (0.7 s): drop 0.25, hold ~0.4, recover the rest."
+      "note": "Tuck ball: curls into a round bundle with the head sunk into the cape, rocking gently"
     }
   },
   "contentBounds384": {
     "idle": {
-      "minX": 91,
-      "minY": 13,
-      "maxX": 293,
-      "maxY": 338
+      "minX": 108,
+      "minY": 33,
+      "maxX": 272,
+      "maxY": 330
     },
     "run": {
-      "minX": 82,
-      "minY": 10,
-      "maxX": 301,
-      "maxY": 331
+      "minX": 105,
+      "minY": 35,
+      "maxX": 277,
+      "maxY": 329
     },
     "jump": {
-      "minX": 63,
-      "minY": 2,
-      "maxX": 306,
-      "maxY": 339
+      "minX": 59,
+      "minY": 14,
+      "maxX": 323,
+      "maxY": 329
     },
     "slide": {
-      "minX": 87,
-      "minY": 10,
-      "maxX": 316,
-      "maxY": 345
+      "minX": 93,
+      "minY": 38,
+      "maxX": 298,
+      "maxY": 332
     }
   }
 }
