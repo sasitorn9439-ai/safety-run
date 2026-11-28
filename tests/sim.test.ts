@@ -28,12 +28,13 @@ describe('replayScore under rules 1 matches the runs recorded then', () => {
 });
 
 describe('rulesOf', () => {
-  it('reads a missing version as 1 (a build before versioning), takes 1 or 2, and refuses anything else', () => {
+  it('reads a missing version as 1 and accepts the supported versions', () => {
     expect(rulesOf(undefined)).toBe(1);
     expect(rulesOf(null)).toBe(1);
     expect(rulesOf(1)).toBe(1);
     expect(rulesOf(2)).toBe(2);
-    for (const v of [0, 3, '2', 1.5, {}]) expect(rulesOf(v)).toBeNull();
+    expect(rulesOf(3)).toBe(3);
+    for (const v of [0, 4, '2', 1.5, {}]) expect(rulesOf(v)).toBeNull();
   });
 });
 
