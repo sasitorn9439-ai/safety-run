@@ -22,6 +22,7 @@ export const en: Dict = {
   tutReadySub: 'All 5 PPE = a shield',
 
   /* ---------- menu ---------- */
+  endedBanner: 'The competition has ended — thanks to everyone who played! Scoring for the EHS Day 2026 prizes is now closed. Winners will be announced soon.',
   menuSub: 'Dodge the hazards in the plant and collect a full PPE set.<br><strong>Play as often as you like, your best score counts.</strong><br>Enter your employee ID to get your icon on the leaderboard.',
   prizeBtn: '🏆 EHS Day 2026 prizes',
   wardBtn: 'Loot boxes & Wardrobe',
