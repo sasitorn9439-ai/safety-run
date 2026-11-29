@@ -1,6 +1,7 @@
 import type { Pose2D } from '../../src/render/flat/puppet.js';
 import { puff } from '../../src/render/flat/slide.js';
 import type { MascotVariant } from '../../src/render/flat/mascot-variant.js';
+import { drawRunStride } from './run-stride.js';
 
 // Measurements on the 1254px source art. The wind-swept cape extends to the right of the runner's centre.
 const anchors: Record<MascotVariant, { center: number; betweenBoots: number; height: number }> = {
@@ -49,6 +50,21 @@ export async function loadTexturedMascot(variant: MascotVariant) {
   const sourceCtx = source.getContext('2d')!;
   sourceCtx.imageSmoothingQuality = 'high';
   sourceCtx.drawImage(image, left, top, right - left, bottom - top, 0, 0, source.width, source.height);
+  let torso: HTMLCanvasElement | null = null;
+  if (variant === '1') {
+    torso = canvas(source.width, source.height);
+    const torsoCtx = torso.getContext('2d')!;
+    torsoCtx.scale(source.width / (right - left), source.height / (bottom - top));
+    torsoCtx.translate(-left, -top);
+    // Keep the cape and hips from the reference. The legs below this edge are drawn as separate joints.
+    torsoCtx.beginPath();
+    torsoCtx.moveTo(0, 0);
+    for (const [x, y] of [[1254, 0], [1254, 982], [776, 982], [737, 968], [694, 974], [658, 995],
+      [618, 1001], [585, 991], [558, 976], [508, 960], [450, 973], [0, 982]]) torsoCtx.lineTo(x, y);
+    torsoCtx.closePath();
+    torsoCtx.clip();
+    torsoCtx.drawImage(image, 0, 0);
+  }
   const warped = canvas(source.width, source.height + 2 * PAD);
   const warp = warped.getContext('2d')!;
   const origin = (center - left) * scale;
@@ -60,7 +76,9 @@ export async function loadTexturedMascot(variant: MascotVariant) {
     (bootL - heelHeight) / h, (bootR - heelHeight) / h, bootL / h, bootR / h]
     .map(r => Math.min(h, Math.round(r * h))))].sort((a, b) => a - b);
 
-  return (ctx: CanvasRenderingContext2D, pose: Pose2D) => {
+  return (ctx: CanvasRenderingContext2D, pose: Pose2D, stride?: number) => {
+    const runningTorso = stride == null ? null : torso;
+    const texture = runningTorso ?? source;
     warp.clearRect(0, 0, warped.width, warped.height);
     // Warp narrow vertical strips of the original texture. Shared boundaries keep its coloured facets intact.
     for (let x = 0; x < source.width; x += 3) {
@@ -71,7 +89,7 @@ export async function loadTexturedMascot(variant: MascotVariant) {
       const lift = blend(pose.footL.lift, pose.footR.lift, side);
       const hand = blend(pose.handL.y, pose.handR.y, side);
       const cape = blend(pose.cape.tipL, pose.cape.tipR, side);
-      const footOffset = h - boot + (pose.dy - lift) * UNIT;
+      const footOffset = runningTorso ? 0 : h - boot + (pose.dy - lift) * UNIT;
       let start = PAD;
       for (let i = 1; i < rows.length; i++) {
         const y0 = rows[i - 1], y1 = rows[i], depth = y1 / h;
@@ -81,7 +99,7 @@ export async function loadTexturedMascot(variant: MascotVariant) {
         const body = hem * blend(pose.cape.mid, cape, shoulder) * UNIT * .35
           + sleeve * Math.max(-.08, Math.min(.06, hand + .286)) * UNIT * .35;
         const end = Math.max(start + 1, PAD + Math.round(y1 + body + foot * footOffset));
-        warp.drawImage(source, x, y0, width, y1 - y0, x, start, width, end - start);
+        warp.drawImage(texture, x, y0, width, y1 - y0, x, start, width, end - start);
         start = end;
       }
     }
@@ -90,6 +108,7 @@ export async function loadTexturedMascot(variant: MascotVariant) {
     ctx.save();
     ctx.rotate(pose.rot);
     ctx.scale(pose.sx, pose.sy);
+    if (runningTorso && stride != null) drawRunStride(ctx, stride, pose);
     ctx.translate(0, -pose.dy);
     ctx.drawImage(warped, -origin / UNIT, -(h + PAD) / UNIT, warped.width / UNIT, warped.height / UNIT);
     ctx.restore();

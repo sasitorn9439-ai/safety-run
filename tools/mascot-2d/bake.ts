@@ -43,7 +43,7 @@ function drawFrame(a: Anim2D, i: number) {
   x.scale(MASTER.unit * SS, MASTER.unit * SS);
   const p = a.pose(i);
   if ('side' in p) drawSideSlide(x, p.side);
-  else if (drawTexture) drawTexture(x, p);
+  else if (drawTexture) drawTexture(x, p, a.name === 'run' ? i : undefined);
   else if (lowPoly) {
     // The reference stride keeps the mitts beside the cape. Move them through a smaller arc when running.
     const runningHand = (hand: typeof p.handL) => ({ x: hand.x, y: -.325 + (hand.y + .286) * .28 });

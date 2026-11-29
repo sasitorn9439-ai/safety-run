@@ -1,0 +1,80 @@
+import type { Pose2D, Pt } from '../../src/render/flat/puppet.js';
+
+interface Step {
+  lift: number;
+  spread: number;
+  bend: number;
+  tilt: number;
+  sole: number;
+}
+
+// The right foot pushes off, folds, swings through, then takes weight. The left is half a loop behind.
+const STRIDE: readonly Step[] = [
+  { lift: .005, spread: .003, bend: .11, tilt: .05, sole: .26 },
+  { lift: .026, spread: .013, bend: .34, tilt: .18, sole: .55 },
+  { lift: .062, spread: .022, bend: .68, tilt: .24, sole: .81 },
+  { lift: .103, spread: .019, bend: 1, tilt: .17, sole: .91 },
+  { lift: .134, spread: .010, bend: .84, tilt: .04, sole: .78 },
+  { lift: .116, spread: 0, bend: .55, tilt: -.12, sole: .55 },
+  { lift: .077, spread: -.007, bend: .30, tilt: -.20, sole: .36 },
+  { lift: .030, spread: -.004, bend: .13, tilt: -.12, sole: .23 },
+  { lift: 0, spread: 0, bend: .04, tilt: -.07, sole: .18 },
+  { lift: 0, spread: .001, bend: .06, tilt: -.035, sole: .19 },
+  { lift: 0, spread: .002, bend: .08, tilt: 0, sole: .20 },
+  { lift: 0, spread: .003, bend: .08, tilt: 0, sole: .20 },
+  { lift: 0, spread: .004, bend: .07, tilt: .025, sole: .21 },
+  { lift: 0, spread: .004, bend: .06, tilt: .04, sole: .22 },
+  { lift: 0, spread: .004, bend: .07, tilt: .06, sole: .24 },
+  { lift: 0, spread: .004, bend: .08, tilt: .07, sole: .25 },
+];
+
+const clonePoint = ({ x, y }: Pt, dx: number, dy: number) => ({ x: x + dx, y: y + dy });
+
+function polygon(c: CanvasRenderingContext2D, color: string, points: readonly Pt[]) {
+  c.fillStyle = color;
+  c.beginPath();
+  c.moveTo(points[0].x, points[0].y);
+  for (const point of points.slice(1)) c.lineTo(point.x, point.y);
+  c.closePath();
+  c.fill();
+}
+
+function leg(c: CanvasRenderingContext2D, side: number, step: Step, bob: number) {
+  const hip = { x: side * .081, y: -.205 - bob };
+  const x = side * (.083 + step.spread);
+  const angle = step.tilt * side;
+  const soleLine = .037 - step.sole * .047;
+  const outline: Pt[] = [
+    { x: -.058, y: -.015 }, { x: -.040, y: -.035 }, { x: .024, y: -.040 }, { x: .056, y: -.022 },
+    { x: .061, y: .025 }, { x: .041, y: .048 }, { x: -.017, y: .053 }, { x: -.054, y: .037 },
+  ];
+  const ground = Math.max(...outline.map(p => p.x * Math.sin(angle) + p.y * Math.cos(angle)));
+  const ankle = { x, y: -step.lift - ground };
+  const knee = { x: side * (.086 + step.bend * .033), y: (hip.y + ankle.y) / 2 - .026 * step.bend };
+
+  // Join the thigh and shin at the knee. The ankle moves with the boot as a separate, rigid piece.
+  const a = clonePoint(hip, -.046, -.012), b = clonePoint(hip, .043, -.013);
+  const d = clonePoint(knee, -.041, 0), e = clonePoint(knee, .038, .008);
+  const f = clonePoint(ankle, -.035, -.017), g = clonePoint(ankle, .036, -.016);
+  polygon(c, '#e7d7d7', [a, b, e, g, f, d]);
+  polygon(c, '#f6e9e9', [a, clonePoint(hip, .010, -.014), knee, ankle, f, d]);
+  polygon(c, '#cbb9ba', [b, e, g, ankle, knee]);
+
+  c.save();
+  c.translate(ankle.x, ankle.y);
+  c.rotate(angle);
+  polygon(c, '#c92127', outline);
+  polygon(c, '#f8323b', [outline[0], outline[1], outline[2], { x: .024, y: soleLine }, { x: -.032, y: soleLine }]);
+  polygon(c, '#af171e', [outline[2], outline[3], outline[4], { x: .034, y: soleLine + .007 }, { x: .024, y: soleLine }]);
+  polygon(c, '#901219', [{ x: -.032, y: soleLine }, { x: .024, y: soleLine }, { x: .054, y: soleLine + .011 },
+    outline[5], outline[6], outline[7]]);
+  c.restore();
+}
+
+/** The stance foot stays on the ground while the trailing boot rolls to show its sole. */
+export function drawRunStride(c: CanvasRenderingContext2D, frame: number, pose: Pose2D) {
+  const right = STRIDE[frame % STRIDE.length];
+  const left = STRIDE[(frame + STRIDE.length / 2) % STRIDE.length];
+  const order = right.lift > left.lift ? [[-1, left], [1, right]] as const : [[1, right], [-1, left]] as const;
+  for (const [side, step] of order) leg(c, side, step, pose.dy);
+}
