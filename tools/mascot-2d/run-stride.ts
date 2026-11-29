@@ -13,9 +13,9 @@ const STRIDE: readonly Step[] = [
   { lift: .005, spread: .003, bend: .11, tilt: .05, sole: .26 },
   { lift: .026, spread: .013, bend: .34, tilt: .18, sole: .55 },
   { lift: .062, spread: .022, bend: .68, tilt: .24, sole: .81 },
-  { lift: .103, spread: .019, bend: 1, tilt: .17, sole: .91 },
-  { lift: .134, spread: .010, bend: .84, tilt: .04, sole: .78 },
-  { lift: .116, spread: 0, bend: .55, tilt: -.12, sole: .55 },
+  { lift: .083, spread: .019, bend: 1, tilt: .17, sole: .91 },
+  { lift: .097, spread: .010, bend: .84, tilt: .04, sole: .85 },
+  { lift: .089, spread: .002, bend: .55, tilt: -.12, sole: .64 },
   { lift: .077, spread: -.007, bend: .30, tilt: -.20, sole: .36 },
   { lift: .030, spread: -.004, bend: .13, tilt: -.12, sole: .23 },
   { lift: 0, spread: 0, bend: .04, tilt: -.07, sole: .18 },
@@ -40,22 +40,27 @@ function polygon(c: CanvasRenderingContext2D, color: string, points: readonly Pt
 }
 
 function leg(c: CanvasRenderingContext2D, side: number, step: Step, bob: number) {
-  const hip = { x: side * .081, y: -.205 - bob };
-  const x = side * (.083 + step.spread);
+  const stance = side > 0 ? .064 : .081;
+  const hip = { x: side * stance, y: -.205 - bob };
+  const x = side * (stance + step.spread);
   const angle = step.tilt * side;
   const soleLine = .037 - step.sole * .047;
+  // Match the reference boot's planted size, then show its taller sole as it turns toward the camera.
+  const soleTurn = Math.max(0, (step.sole - .2) / .71);
+  const bootWidth = 1.025 + soleTurn * .045;
+  const bootHeight = 1.025 + soleTurn * .34;
   const outline: Pt[] = [
     { x: -.058, y: -.015 }, { x: -.040, y: -.035 }, { x: .024, y: -.040 }, { x: .056, y: -.022 },
     { x: .061, y: .025 }, { x: .041, y: .048 }, { x: -.017, y: .053 }, { x: -.054, y: .037 },
   ];
-  const ground = Math.max(...outline.map(p => p.x * Math.sin(angle) + p.y * Math.cos(angle)));
+  const ground = Math.max(...outline.map(p => p.x * bootWidth * Math.sin(angle) + p.y * bootHeight * Math.cos(angle)));
   const ankle = { x, y: -step.lift - ground };
-  const knee = { x: side * (.086 + step.bend * .033), y: (hip.y + ankle.y) / 2 - .026 * step.bend };
+  const knee = { x: side * (stance + .007 + step.bend * .027), y: (hip.y + ankle.y) / 2 - .026 * step.bend };
 
   // Join the thigh and shin at the knee. The ankle moves with the boot as a separate, rigid piece.
-  const a = clonePoint(hip, -.046, -.012), b = clonePoint(hip, .043, -.013);
-  const d = clonePoint(knee, -.041, 0), e = clonePoint(knee, .038, .008);
-  const f = clonePoint(ankle, -.035, -.017), g = clonePoint(ankle, .036, -.016);
+  const a = clonePoint(hip, -.052, -.012), b = clonePoint(hip, .052, -.013);
+  const d = clonePoint(knee, -.052, 0), e = clonePoint(knee, .054, .008);
+  const f = clonePoint(ankle, -.047, -.017), g = clonePoint(ankle, .049, -.016);
   polygon(c, '#e7d7d7', [a, b, e, g, f, d]);
   polygon(c, '#f6e9e9', [a, clonePoint(hip, .010, -.014), knee, ankle, f, d]);
   polygon(c, '#cbb9ba', [b, e, g, ankle, knee]);
@@ -63,6 +68,7 @@ function leg(c: CanvasRenderingContext2D, side: number, step: Step, bob: number)
   c.save();
   c.translate(ankle.x, ankle.y);
   c.rotate(angle);
+  c.scale(bootWidth, bootHeight);
   polygon(c, '#c92127', outline);
   polygon(c, '#f8323b', [outline[0], outline[1], outline[2], { x: .024, y: soleLine }, { x: -.032, y: soleLine }]);
   polygon(c, '#af171e', [outline[2], outline[3], outline[4], { x: .034, y: soleLine + .007 }, { x: .024, y: soleLine }]);
