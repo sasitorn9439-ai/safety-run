@@ -11,6 +11,7 @@ import { ringPhase } from '../cosmetics/effects.js';
 import type { Look } from '../cosmetics/types.js';
 import type { Ctx } from './draw.js';
 import { DEFAULT_SLIDE, type SlideId } from './flat/ids.js';
+import type { MascotVariant } from './flat/mascot-variant.js';
 import type { FrameConfig, PixelAnim, Range } from './pixel-frames.js';
 import type { Art } from './sprites.js';
 
@@ -154,15 +155,16 @@ async function loadFlat(slide: SlideId): Promise<MascotSet> {
   return set;
 }
 
-async function loadLowPoly(): Promise<MascotSet> {
+async function loadLowPoly(variant?: MascotVariant): Promise<MascotSet> {
   const { default: manifest } = await import('../../assets/mascot-low-poly/mascot.json');
-  const urls = import.meta.glob<string>('../../assets/mascot-low-poly/*/*.png', { eager: true, query: '?url', import: 'default' });
+  const urls = import.meta.glob<string>(['../../assets/mascot-low-poly/*/*.png', '../../assets/mascot-low-poly/options/*/*/*.png'], { eager: true, query: '?url', import: 'default' });
+  const folder = variant ? `options/${variant}/` : '';
   const size = (window.devicePixelRatio || 1) > 1.75 ? '384' : '256';
   const { unit, anchor, cell } = manifest.variants[size];
   const { animations } = manifest;
   const sheets = new Map(await Promise.all(ANIMS.map(async anim => {
     const sheet = new Image();
-    sheet.src = urls[`../../assets/mascot-low-poly/${size}/${animations[anim].image}`];
+    sheet.src = urls[`../../assets/mascot-low-poly/${folder}${size}/${animations[anim].image}`];
     await sheet.decode();
     return [anim, sheet] as const;
   })));
@@ -186,7 +188,7 @@ async function loadLowPoly(): Promise<MascotSet> {
 }
 
 /** Loads a set on demand (each is its own chunk), so devices that don't use it never download it. `slide` picks the flat set's down-key animation (default: the Tuck ball crouch). */
-export function loadMascot(style: MascotStyle = 'flat', slide: SlideId = DEFAULT_SLIDE): Promise<MascotSet> {
-  if (style === 'low-poly') return loadLowPoly();
+export function loadMascot(style: MascotStyle = 'flat', slide: SlideId = DEFAULT_SLIDE, variant?: MascotVariant): Promise<MascotSet> {
+  if (style === 'low-poly') return loadLowPoly(variant);
   return style === 'flat' ? loadFlat(slide) : loadVector(style);
 }

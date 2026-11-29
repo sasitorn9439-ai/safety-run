@@ -3,6 +3,8 @@ import { CROUCH_VARIANTS, SLIDE_VARIANTS } from '../../src/render/flat/slides.js
 import { drawPuppet } from '../../src/render/flat/puppet.js';
 import { drawSideSlide } from '../../src/render/flat/slide.js';
 import { drawFacetedMascot } from '../../src/render/flat/faceted-mascot.js';
+import { mascotVariant } from '../../src/render/flat/mascot-variant.js';
+import { loadTexturedMascot } from './texture-mascot.js';
 
 /** `unit` = sprite pixels per game unit `u` (the mascot is ~0.94 u tall); `anchor` = where the feet sit in a cell. Same numbers as the 3D set, so either can be dropped in. */
 const VARIANTS = [
@@ -15,7 +17,9 @@ const RENDER = MASTER.cell * SS;
 
 const params = new URLSearchParams(location.search);
 const lowPoly = params.get('mascot') === 'low-poly';
-const output = lowPoly ? 'assets/mascot-low-poly/' : 'assets/mascot-2d/';
+const variant = lowPoly ? mascotVariant(params.get('variant')) : null;
+const drawTexture = variant ? await loadTexturedMascot(variant) : null;
+const output = lowPoly ? (variant ? `assets/mascot-low-poly/options/${variant}/` : 'assets/mascot-low-poly/') : 'assets/mascot-2d/';
 document.getElementById('output')!.textContent = output;
 /** which down-key animation to bake: `?slide=` side | 1..5 | c1..c5 (default: the game's default, c2 Tuck ball) */
 const slideId = (SLIDE_IDS.includes(params.get('slide') as SlideId) ? params.get('slide') : DEFAULT_SLIDE) as SlideId;
@@ -39,6 +43,7 @@ function drawFrame(a: Anim2D, i: number) {
   x.scale(MASTER.unit * SS, MASTER.unit * SS);
   const p = a.pose(i);
   if ('side' in p) drawSideSlide(x, p.side);
+  else if (drawTexture) drawTexture(x, p);
   else if (lowPoly) {
     // The reference stride keeps the mitts beside the cape. Move them through a smaller arc when running.
     const runningHand = (hand: typeof p.handL) => ({ x: hand.x, y: -.325 + (hand.y + .286) * .28 });
@@ -90,8 +95,8 @@ function contactSheet(baked: Baked[]) {
 
 function manifest(baked: Baked[]) {
   return {
-    name: lowPoly ? 'safety-run-mascot-low-poly' : 'safety-run-mascot-2d', version: 1,
-    style: lowPoly ? '2D artwork with faceted coloring based on the rear-view concept' : 'flat 2D, same look as the game\'s vector mascot',
+    name: variant ? `safety-run-mascot-low-poly-${variant}` : lowPoly ? 'safety-run-mascot-low-poly' : 'safety-run-mascot-2d', version: 1,
+    style: variant ? '2D animation of the original PNG design' : lowPoly ? '2D artwork with faceted coloring based on the rear-view concept' : 'flat 2D, same look as the game\'s vector mascot',
     view: 'From behind, like the game camera. The mascot runs away from the camera.',
     howToUse: 'Each animation is a grid sheet (row-major, frame size = cell). Place the sprite so `anchor` (the feet) sits on the ground point and scale by (game u in px) / unit. Squash, stretch, lean and cape flutter are already drawn into the frames: play them as they are, do not scale or rotate the sprite. Sprites are not trimmed.',
     variants: Object.fromEntries(VARIANTS.map(v => [v.dir, { cell: { w: v.cell, h: v.cell }, unit: v.unit, anchor: v.anchor }])),
@@ -101,7 +106,8 @@ function manifest(baked: Baked[]) {
 }
 
 async function post(path: string, body: Blob | string) {
-  const r = await fetch('/save/' + path + (lowPoly ? '?mascot=low-poly' : ''), { method: 'POST', body });
+  const query = lowPoly ? `?mascot=low-poly${variant ? `&variant=${variant}` : ''}` : '';
+  const r = await fetch('/save/' + path + query, { method: 'POST', body });
   if (!r.ok) throw new Error(`save ${path}: ${r.status}`);
 }
 

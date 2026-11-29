@@ -1,6 +1,7 @@
 import { Canvas2DRenderer } from './canvas2d.js';
 import { DEFAULT_SLIDE, SLIDE_IDS, type SlideId } from './flat/ids.js';
 import { loadMascot, type MascotSet, type MascotStyle } from './pixel-mascot.js';
+import { mascotVariant } from './flat/mascot-variant.js';
 import type { GameRenderer } from './types.js';
 
 export type { Frame, GameRenderer, Ghost, PrevState, SceneState } from './types.js';
@@ -23,7 +24,7 @@ export async function createRenderer(canvas: HTMLCanvasElement): Promise<{ rende
     // ?slide= side | 1..5 (slides seen from behind) | c1..c5 (crouches) picks what the flat mascot does on the down key (default: c2, Tuck ball)
     const asked = q.get('slide') as SlideId | null;
     const slide = asked && SLIDE_IDS.includes(asked) ? asked : DEFAULT_SLIDE;
-    try { pixel = await loadMascot(style, slide); } catch (e) { console.warn(`${style} mascot unavailable, using the original vector one:`, e); }
+    try { pixel = await loadMascot(style, slide, mascotVariant(q.get('variant')) ?? undefined); } catch (e) { console.warn(`${style} mascot unavailable, using the original vector one:`, e); }
   }
   if (forced !== 'canvas' && hasWebGL2()) {
     try {

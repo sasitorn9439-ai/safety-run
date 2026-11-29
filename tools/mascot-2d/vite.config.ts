@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { mascotVariant } from '../../src/render/flat/mascot-variant.js';
 
 const OUT = resolve(import.meta.dirname, '../../assets/mascot-2d');
 const LOW_POLY_OUT = resolve(import.meta.dirname, '../../assets/mascot-low-poly');
@@ -18,7 +19,10 @@ function save(): Plugin {
         const chunks: Buffer[] = [];
         req.on('data', c => chunks.push(c as Buffer));
         req.on('end', () => {
-          const file = resolve(request.searchParams.get('mascot') === 'low-poly' ? LOW_POLY_OUT : OUT, rel);
+          const lowPoly = request.searchParams.get('mascot') === 'low-poly';
+          const variant = lowPoly ? mascotVariant(request.searchParams.get('variant')) : null;
+          const root = lowPoly ? LOW_POLY_OUT : OUT;
+          const file = variant ? resolve(root, 'options', variant, rel) : resolve(root, rel);
           mkdirSync(dirname(file), { recursive: true });
           writeFileSync(file, Buffer.concat(chunks));
           res.end('ok');
