@@ -28,9 +28,7 @@ export const en: Dict = {
   tutReadySub: 'All 5 PPE = a shield',
 
   /* ---------- menu ---------- */
-  endedBanner: 'The competition has ended — thanks to everyone who played! Winners for the EHS Day 2026 prizes were announced and awarded last Friday.',
   menuSub: 'Dodge the hazards in the plant and collect a full PPE set.<br><strong>Play as often as you like, your best score counts.</strong><br>Enter your employee ID to get your icon on the leaderboard.',
-  prizeBtn: '🏆 EHS Day 2026 prizes',
   wardBtn: 'Loot boxes & Wardrobe',
   empId: 'Employee ID',
   lockOpen: 'Log in',
@@ -70,14 +68,12 @@ export const en: Dict = {
   gotIt: 'Got it',
 
   /* ---------- prizes ---------- */
-  prizeTitle: 'EHS Day 2026 prizes',
   prize1: '1st prize',
   prize1Item: 'HUAWEI Band 11 Series (Smartwatch)',
   prize2: '2nd to 5th prize',
   prize2Item: 'Fuel card worth 500 THB',
   prize3: '6th & 7th prize',
   prize3Item: 'BEZ automatic folding umbrella',
-  prizeNote: 'Each player’s best score during the event counted. Congratulations to all our winners!',
   close: 'Close',
 
   /* ---------- what's new ---------- */

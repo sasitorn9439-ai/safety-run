@@ -120,8 +120,8 @@ export async function startApp() {
     setTimeout(() => { show('over'); tally.play(run); }, 350);
   }
 
-  /* ---------- how to play, prizes and what's new: modals over the menu ---------- */
-  function menuModal(name: 'how' | 'news' | 'prize' | 'ward' | 'missions' | 'daily', onClose = () => {}, onOpen = () => {}) {
+  /* ---------- modals over the menu ---------- */
+  function menuModal(name: 'how' | 'news' | 'ward' | 'missions' | 'daily', onClose = () => {}, onOpen = () => {}) {
     const ov = $(name + 'Ov');
     const close = () => { ov.classList.remove('on'); $(name + 'Btn').focus(); onClose(); };
     const open = () => { onOpen(); ov.classList.add('on'); $(name + 'Close').focus({ preventScroll: true }); ov.querySelector('.card')!.scrollTop = 0; };
@@ -130,7 +130,7 @@ export async function startApp() {
     ov.onclick = e => { if (e.target === ov) close(); };   // a tap on the dimmed backdrop closes it
     return { ov, open, close };
   }
-  const how = menuModal('how'), prize = menuModal('prize'), ward = menuModal('ward', wardrobe.close, wardrobe.open);
+  const how = menuModal('how'), ward = menuModal('ward', wardrobe.close, wardrobe.open);
   const daily = menuModal('daily', undefined, () => { void showDaily(); });
   let missionRequest = 0;
   const missions = menuModal('missions', () => { missionRequest++; }, () => { void showMissions(++missionRequest); });
@@ -254,7 +254,7 @@ export async function startApp() {
   const KEYS: Record<string, Action> = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', ' ': 'up', arrowdown: 'down', s: 'down' };
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && ward.ov.classList.contains('on') && wardrobe.escape()) return;
-    for (const m of [news, how, prize, ward, missions, daily]) if (e.key === 'Escape' && m.ov.classList.contains('on')) { m.close(); return; }
+    for (const m of [news, how, ward, missions, daily]) if (e.key === 'Escape' && m.ov.classList.contains('on')) { m.close(); return; }
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
     if ((k === '1' || k === '2') && game.state === 'play' && game.run?.view().route === 'choice') {
