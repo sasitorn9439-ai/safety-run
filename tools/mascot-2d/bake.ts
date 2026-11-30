@@ -100,7 +100,13 @@ function manifest(baked: Baked[]) {
     view: 'From behind, like the game camera. The mascot runs away from the camera.',
     howToUse: 'Each animation is a grid sheet (row-major, frame size = cell). Place the sprite so `anchor` (the feet) sits on the ground point and scale by (game u in px) / unit. Squash, stretch, lean and cape flutter are already drawn into the frames: play them as they are, do not scale or rotate the sprite. Sprites are not trimmed.',
     variants: Object.fromEntries(VARIANTS.map(v => [v.dir, { cell: { w: v.cell, h: v.cell }, unit: v.unit, anchor: v.anchor }])),
-    animations: Object.fromEntries(ANIMS.map(a => [a.name, { image: `${a.name}.png`, frames: a.frames, cols: a.cols, rows: Math.ceil(a.frames / a.cols), fps: a.fps, loop: a.loop, tags: a.tags ?? {}, note: a.note }])),
+    animations: Object.fromEntries(ANIMS.map(a => [a.name, {
+      image: `${a.name}.png`, frames: a.frames, cols: a.cols, rows: Math.ceil(a.frames / a.cols),
+      fps: a.fps, loop: a.loop, tags: a.tags ?? {},
+      note: variant === '1' && a.name === 'slide'
+        ? 'Bends both knees, tucks the head, holds low, then stands back up.'
+        : a.note,
+    }])),
     contentBounds384: Object.fromEntries(baked.map(b => [b.name, b.bounds])),
   };
 }

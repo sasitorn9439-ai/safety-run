@@ -110,7 +110,7 @@
           13
         ]
       },
-      "note": "Tuck ball: curls into a round bundle with the head sunk into the cape, rocking gently"
+      "note": "Bends both knees, tucks the head, holds low, then stands back up."
     }
   },
   "contentBounds384": {
@@ -133,10 +133,10 @@
       "maxY": 331
     },
     "slide": {
-      "minX": 107,
+      "minX": 110,
       "minY": 39,
-      "maxX": 288,
-      "maxY": 332
+      "maxX": 270,
+      "maxY": 329
     }
   }
 }

@@ -1,7 +1,7 @@
 import type { Pose2D } from '../../src/render/flat/puppet.js';
 import { puff } from '../../src/render/flat/slide.js';
 import type { MascotVariant } from '../../src/render/flat/mascot-variant.js';
-import { drawRunStride } from './run-stride.js';
+import { drawCrouchLegs, drawRunStride } from './run-stride.js';
 
 // Measurements on the 1254px source art. The wind-swept cape extends to the right of the runner's centre.
 const anchors: Record<MascotVariant, { center: number; betweenBoots: number; height: number }> = {
@@ -24,6 +24,13 @@ const FIRST_VARIANT_ARM_MASKS = [
 
 // Ease both forearms up at takeoff, hold a little lift at the apex, then lower on the way down.
 const JUMP_ARM_LIFT = [0, 0, .16, .36, .60, .79, .94, 1, .93, .74, .48, .24, .09, 0, 0, 0];
+const CROUCH_DEPTH = [0, .08, .38, .76, 1, .99, .97, .96, .97, .99, .74, .40, .13, 0];
+const CROUCH_STANCE = [0, .22, .78, 1, 1, 1, 1, 1, 1, 1, 1, .88, .40, 0];
+
+// Follow the lower edge of the head on the reference so it can tuck independently of the cape.
+const HEAD_EDGE = [[310, 641], [350, 665], [375, 689], [400, 707], [440, 722], [475, 729],
+  [525, 735], [600, 738], [650, 738], [700, 736], [750, 732], [790, 726], [825, 716],
+  [850, 706], [875, 686], [900, 661], [945, 641]] as const;
 
 function drawPath(c: CanvasRenderingContext2D, points: readonly (readonly [number, number])[]) {
   c.beginPath();
@@ -92,6 +99,8 @@ export async function loadTexturedMascot(variant: MascotVariant) {
   };
   let torso: HTMLCanvasElement | null = null;
   let jumpBody: HTMLCanvasElement | null = null;
+  let head: HTMLCanvasElement | null = null;
+  let cape: HTMLCanvasElement | null = null;
   if (variant === '1') {
     torso = canvas(source.width, source.height);
     const torsoCtx = torso.getContext('2d')!;
@@ -111,6 +120,24 @@ export async function loadTexturedMascot(variant: MascotVariant) {
       drawPath(bodyCtx, mask);
       bodyCtx.fill();
     }
+
+    head = canvas(source.width, source.height);
+    const headCtx = head.getContext('2d')!;
+    sourceTransform(headCtx);
+    drawPath(headCtx, [[0, 0], [1254, 0], [1254, 641], ...HEAD_EDGE.toReversed(), [0, 641]]);
+    headCtx.clip();
+    headCtx.drawImage(image, 0, 0);
+
+    cape = canvas(source.width, source.height);
+    const capeCtx = cape.getContext('2d')!;
+    capeCtx.save();
+    sourceTransform(capeCtx);
+    drawPath(capeCtx, [[0, 643], ...HEAD_EDGE.map(([x, y]) => [x, y + 2] as const),
+      [1254, 643], [1254, 1254], [0, 1254]]);
+    capeCtx.clip();
+    capeCtx.setTransform(1, 0, 0, 1, 0, 0);
+    capeCtx.drawImage(torso, 0, 0);
+    capeCtx.restore();
   }
   const warped = canvas(source.width, source.height + 2 * PAD);
   const warp = warped.getContext('2d')!;
@@ -124,6 +151,25 @@ export async function loadTexturedMascot(variant: MascotVariant) {
     .map(r => Math.min(h, Math.round(r * h))))].sort((a, b) => a - b);
 
   return (ctx: CanvasRenderingContext2D, pose: Pose2D, animation: string, frame: number) => {
+    if (animation === 'slide' && torso && head && cape) {
+      const depth = CROUCH_DEPTH[frame];
+      const x = -origin / UNIT, y = -h / UNIT, w = source.width / UNIT;
+      const neck = -.42;
+      drawCrouchLegs(ctx, depth, CROUCH_STANCE[frame]);
+      if (!depth) {
+        ctx.drawImage(torso, x, y, w, h / UNIT);
+        return;
+      }
+      // Lean forward over the knees, projecting the cape toward the ground.
+      ctx.save();
+      ctx.translate(0, neck + .190 * depth);
+      ctx.scale(1 + .07 * depth, 1 - .36 * depth);
+      ctx.drawImage(cape, x, y - neck, w, h / UNIT);
+      ctx.restore();
+      // The head keeps its shape as the neck tucks into the shoulders.
+      ctx.drawImage(head, x, y + .292 * depth, w, h / UNIT);
+      return;
+    }
     const runningTorso = animation === 'run' ? torso : null;
     const armLift = jumpBody && animation === 'jump' ? JUMP_ARM_LIFT[frame] : 0;
     const texture = (armLift ? jumpBody : runningTorso) ?? source;

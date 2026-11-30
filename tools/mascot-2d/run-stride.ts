@@ -39,6 +39,15 @@ function polygon(c: CanvasRenderingContext2D, color: string, points: readonly Pt
   c.fill();
 }
 
+const bootOutline: readonly Pt[] = [
+  { x: -.058, y: -.015 }, { x: -.040, y: -.035 }, { x: .024, y: -.040 }, { x: .056, y: -.022 },
+  { x: .061, y: .025 }, { x: .041, y: .048 }, { x: -.017, y: .053 }, { x: -.054, y: .037 },
+];
+
+function bootGround(angle: number, width: number, height: number) {
+  return Math.max(...bootOutline.map(p => p.x * width * Math.sin(angle) + p.y * height * Math.cos(angle)));
+}
+
 function leg(c: CanvasRenderingContext2D, side: number, step: Step, bob: number) {
   const stance = side > 0 ? .064 : .081;
   const hip = { x: side * stance, y: -.205 - bob };
@@ -49,14 +58,15 @@ function leg(c: CanvasRenderingContext2D, side: number, step: Step, bob: number)
   const soleTurn = Math.max(0, (step.sole - .2) / .71);
   const bootWidth = 1.025 + soleTurn * .045;
   const bootHeight = 1.025 + soleTurn * .34;
-  const outline: Pt[] = [
-    { x: -.058, y: -.015 }, { x: -.040, y: -.035 }, { x: .024, y: -.040 }, { x: .056, y: -.022 },
-    { x: .061, y: .025 }, { x: .041, y: .048 }, { x: -.017, y: .053 }, { x: -.054, y: .037 },
-  ];
-  const ground = Math.max(...outline.map(p => p.x * bootWidth * Math.sin(angle) + p.y * bootHeight * Math.cos(angle)));
+  const ground = bootGround(angle, bootWidth, bootHeight);
   const ankle = { x, y: -step.lift - ground };
   const knee = { x: side * (stance + .007 + step.bend * .027), y: (hip.y + ankle.y) / 2 - .026 * step.bend };
 
+  drawLeg(c, hip, knee, ankle, angle, bootWidth, bootHeight, soleLine);
+}
+
+function drawLeg(c: CanvasRenderingContext2D, hip: Pt, knee: Pt, ankle: Pt, angle: number,
+  bootWidth: number, bootHeight: number, soleLine: number) {
   // Join the thigh and shin at the knee. The ankle moves with the boot as a separate, rigid piece.
   const a = clonePoint(hip, -.052, -.012), b = clonePoint(hip, .052, -.013);
   const d = clonePoint(knee, -.052, 0), e = clonePoint(knee, .054, .008);
@@ -64,7 +74,12 @@ function leg(c: CanvasRenderingContext2D, side: number, step: Step, bob: number)
   polygon(c, '#e7d7d7', [a, b, e, g, f, d]);
   polygon(c, '#f6e9e9', [a, clonePoint(hip, .010, -.014), knee, ankle, f, d]);
   polygon(c, '#cbb9ba', [b, e, g, ankle, knee]);
+  drawBoot(c, ankle, angle, bootWidth, bootHeight, soleLine);
+}
 
+function drawBoot(c: CanvasRenderingContext2D, ankle: Pt, angle: number,
+  bootWidth: number, bootHeight: number, soleLine: number) {
+  const outline = bootOutline;
   c.save();
   c.translate(ankle.x, ankle.y);
   c.rotate(angle);
@@ -83,4 +98,32 @@ export function drawRunStride(c: CanvasRenderingContext2D, frame: number, pose: 
   const left = STRIDE[(frame + STRIDE.length / 2) % STRIDE.length];
   const order = right.lift > left.lift ? [[-1, left], [1, right]] as const : [[1, right], [-1, left]] as const;
   for (const [side, step] of order) leg(c, side, step, pose.dy);
+}
+
+function drawCrouchLimb(c: CanvasRenderingContext2D, from: Pt, to: Pt, topWidth: number, bottomWidth: number) {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const length = Math.hypot(dx, dy);
+  const nx = dy / length, ny = -dx / length;
+  const a = clonePoint(from, -nx * topWidth, -ny * topWidth);
+  const b = clonePoint(from, nx * topWidth, ny * topWidth);
+  const d = clonePoint(to, -nx * bottomWidth, -ny * bottomWidth);
+  const e = clonePoint(to, nx * bottomWidth, ny * bottomWidth);
+  polygon(c, '#e7d7d7', [a, b, e, d]);
+  polygon(c, nx > 0 ? '#f6e9e9' : '#cbb9ba', [a, from, to, d]);
+}
+
+export function drawCrouchLegs(c: CanvasRenderingContext2D, depth: number, stance: number) {
+  for (const side of [-1, 1]) {
+    const angle = -.08 * side * stance;
+    const size = 1.025;
+    const hip = { x: side * .074, y: -.205 + .121 * depth };
+    const knee = { x: side * (.083 + .126 * depth), y: -.127 + .007 * depth };
+    const ankle = { x: side * (.074 + .079 * stance), y: -bootGround(angle, size, size) };
+    drawCrouchLimb(c, hip, knee, .050, .039);
+    drawCrouchLimb(c, knee, ankle, .042, .046);
+    polygon(c, '#e7d7d7', [clonePoint(knee, -.036, -.021), clonePoint(knee, -.010, -.037),
+      clonePoint(knee, .029, -.030), clonePoint(knee, .042, -.006), clonePoint(knee, .021, .029),
+      clonePoint(knee, -.022, .033), clonePoint(knee, -.042, .010)]);
+    drawBoot(c, ankle, angle, size, size, .024);
+  }
 }
