@@ -1,11 +1,14 @@
 import { RULES, type Action } from '../shared/sim.js';
+import { DAILY_RULES } from '../shared/daily.js';
 import { SEASON_PRIZES } from '../shared/seasons.js';
-import { api, isFinalFinishError, type BoardResp, type FinishResp, type StartResp } from './lib/api.js';
+import { MISSION_KEYS, WEEKLY_MISSIONS, type MissionProgress } from '../shared/missions.js';
+import { api, isFinalFinishError, type BoardResp, type BoardScores, type DailyBoardResp, type FinishResp, type StartResp } from './lib/api.js';
 import { avImg } from './lib/avatar.js';
 import { Sfx } from './lib/audio.js';
 import { $, digitsOnly, esc } from './lib/dom.js';
 import { LS } from './lib/storage.js';
 import { Game, type GameState, type Pending, type Session } from './game/game.js';
+import { savePersonalGhost } from './game/personal-ghost.js';
 import { createRenderer, type GameRenderer } from './render/index.js';
 import { Hud } from './ui/hud.js';
 import { Tally } from './ui/tally.js';
@@ -112,13 +115,13 @@ export async function startApp() {
     void showGap(s);
     $('chanceBtn').textContent = t().chance(s);
     $('chanceBtn').style.display = game.revives || !game.lastHit ? 'none' : 'block';
-    if (game.sess && game.run) LS.set('srPending', { ...game.sess, score: s, ticks: game.run.tick, inputs: game.inputs, rules: RULES } satisfies Pending);
+    if (game.sess && game.run) LS.set('srPending', { ...game.sess, score: s, ticks: game.run.tick, inputs: game.inputs, rules: game.sess.courseDay ? DAILY_RULES : RULES } satisfies Pending);
     const run = { score: s, dist: game.dist, coins: game.coins, earned: game.earned, coinSrc: $<HTMLImageElement>('hudCoinImg').src, loot: game.loot };
     setTimeout(() => { show('over'); tally.play(run); }, 350);
   }
 
   /* ---------- how to play, prizes and what's new: modals over the menu ---------- */
-  function menuModal(name: 'how' | 'news' | 'prize' | 'ward', onClose = () => {}, onOpen = () => {}) {
+  function menuModal(name: 'how' | 'news' | 'prize' | 'ward' | 'missions' | 'daily', onClose = () => {}, onOpen = () => {}) {
     const ov = $(name + 'Ov');
     const close = () => { ov.classList.remove('on'); $(name + 'Btn').focus(); onClose(); };
     const open = () => { onOpen(); ov.classList.add('on'); $(name + 'Close').focus({ preventScroll: true }); ov.querySelector('.card')!.scrollTop = 0; };
@@ -128,17 +131,51 @@ export async function startApp() {
     return { ov, open, close };
   }
   const how = menuModal('how'), prize = menuModal('prize'), ward = menuModal('ward', wardrobe.close, wardrobe.open);
+  const daily = menuModal('daily', undefined, () => { void showDaily(); });
+  let missionRequest = 0;
+  const missions = menuModal('missions', () => { missionRequest++; }, () => { void showMissions(++missionRequest); });
+  async function showMissions(request: number) {
+    const note = $('missionsNote'), list = $('missionList'), id = typedId();
+    list.replaceChildren();
+    if (!id) { note.textContent = t().missionsLogin; return; }
+    note.textContent = t().loading;
+    try {
+      const r = await api<{ progress: MissionProgress | null; resetAt: string }>('/api/wardrobe', { id, action: 'missions' });
+      if (request !== missionRequest) return;
+      if (!r.ok || !r.resetAt) { note.textContent = errText(r.error); return; }
+      const date = new Intl.DateTimeFormat(getLang(), { dateStyle: 'medium', timeZone: 'Asia/Bangkok' }).format(new Date(r.resetAt));
+      const progress = r.progress;
+      note.textContent = progress ? t().missionsReset(date) : t().missionsStart(date);
+      if (!progress) return;
+      for (const key of MISSION_KEYS) {
+        const { goal, chests } = WEEKLY_MISSIONS[key];
+        const value = Math.min(goal, progress[key]);
+        const row = document.createElement('div');
+        row.className = 'mission';
+        row.innerHTML = `<b>${esc(t().missionNames[key])}</b><span>${value} / ${goal}</span>
+          <progress aria-label="${esc(t().missionNames[key])}" max="${goal}" value="${value}"></progress>
+          <small>${esc(value === goal ? t().missionAwarded(chests) : t().missionReward(chests))}</small>`;
+        list.append(row);
+      }
+    } catch { if (request === missionRequest) note.textContent = t().noConn; }
+  }
   // what's new opens by itself once per version
   const newsVersion = $('newsOv').dataset.version!;
   const news = menuModal('news', () => LS.set('srNewsSeen', newsVersion));
   if (LS.get<string>('srNewsSeen') !== newsVersion) news.open();
+  const ghostToggle = $<HTMLInputElement>('personalGhost');
+  game.showPersonalGhost = ghostToggle.checked = LS.get<boolean>('srShowPersonalGhost') !== false;
+  ghostToggle.onchange = () => {
+    game.showPersonalGhost = ghostToggle.checked;
+    LS.set('srShowPersonalGhost', ghostToggle.checked);
+  };
 
   /** "N points to rank k": how close the run was to the next place on the board (a nudge to try once more) */
   async function showGap(score: number) {
     const el = $('overGap');
     el.classList.remove('on');
     const id = game.sess?.id;
-    if (!id) return;
+    if (!id || game.sess?.courseDay) return;
     try {
       const r = await api<BoardResp>('/api/leaderboard?id=' + encodeURIComponent(id));
       if (!r.top || game.state !== 'over') return;
@@ -210,12 +247,21 @@ export async function startApp() {
   });
   addEventListener('pointerup', () => { swiping = false; });
   addEventListener('pointercancel', () => { swiping = false; });
+  for (const [id, action] of [['routeStandard', 'route-standard'], ['routeMaintenance', 'route-maintenance']] as const) {
+    $(id).addEventListener('pointerdown', e => e.stopPropagation());
+    $(id).onclick = () => game.input(action);
+  }
   const KEYS: Record<string, Action> = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', ' ': 'up', arrowdown: 'down', s: 'down' };
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && ward.ov.classList.contains('on') && wardrobe.escape()) return;
-    for (const m of [news, how, prize, ward]) if (e.key === 'Escape' && m.ov.classList.contains('on')) { m.close(); return; }
+    for (const m of [news, how, prize, ward, missions, daily]) if (e.key === 'Escape' && m.ov.classList.contains('on')) { m.close(); return; }
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
+    if ((k === '1' || k === '2') && game.state === 'play' && game.run?.view().route === 'choice') {
+      game.input(k === '1' ? 'route-standard' : 'route-maintenance');
+      e.preventDefault();
+      return;
+    }
     if (k === 'escape' || k === 'p') {
       if (game.state === 'play' || game.state === 'resume') pauseRun(); else if (game.state === 'pause') resumeRun();
       return;
@@ -284,17 +330,18 @@ export async function startApp() {
   };
   { const lp = LS.get<{ id?: string }>('srPlayer'); if (lp?.id) { empIn.value = lp.id; void lockIn(lp.id, true); } }
 
-  async function startRun(id: string, msg: HTMLElement, btn: HTMLButtonElement, label: () => string) {
+  async function startRun(id: string, msg: HTMLElement, btn: HTMLButtonElement, label: () => string, dailyMode = false) {
     sfx.unlock();
     btn.disabled = true; btn.textContent = t().checking; msg.textContent = '';
     try {
-      const r = await api<StartResp>('/api/start', { id });
-      if (r.ok && r.token) {
+      const r = await api<StartResp>('/api/start', { id, ...(dailyMode && { mode: 'daily' }) });
+      if (r.ok && r.token && (!dailyMode || r.courseDay)) {
+        if (dailyMode) daily.ov.classList.remove('on');
         LS.set('srPlayer', { id, avatar: r.avatar });
-        game.sess = { id, token: r.token, run: r.run!, runNo: r.runNo!, avatar: r.avatar!, seed: r.seed!, worn: wardState?.equipped } satisfies Session;
+        game.sess = { id, token: r.token, run: r.run!, runNo: r.runNo!, avatar: r.avatar!, seed: r.seed!, courseDay: r.courseDay, worn: wardState?.equipped } satisfies Session;
         LS.set('srPending', { ...game.sess, score: 0 });
-        game.runLabel = t().runLabel(r.runNo!);
-        if (r.runNo === 1) {
+        game.runLabel = r.courseDay ? t().dailyTitle : t().runLabel(r.runNo!);
+        if (r.runNo === 1 && !r.courseDay) {
           $('avBig').innerHTML = avImg(r.avatar, 120, wardState?.equipped); $('avName').textContent = avName(r.avatar); show('avOv');
           $('avGo').onclick = () => begin(!tutorialSeen.has(id) && LS.get<boolean>(tutorialKey(id)) !== true);
         } else begin(false);
@@ -319,6 +366,16 @@ export async function startApp() {
       await startRun(id, m, btn, () => t().start);
     })();
   };
+  const dailyStart = $<HTMLButtonElement>('dailyStart');
+  dailyStart.onclick = async () => {
+    const id = typedId(), msg = $('dailyMsg');
+    if (!/^[0-9]{1,4}$/.test(id)) { msg.textContent = t().dailyLogin; return; }
+    dailyStart.disabled = true;
+    const ok = await lockIn(id, true);
+    if (ok && daily.ov.classList.contains('on')) await startRun(id, msg, dailyStart, () => t().dailyPlay, true);
+    else if (!ok) msg.textContent = errText('bad_id');
+    dailyStart.disabled = false;
+  };
 
   /* ---------- language switch: the static text is redone by applyDom; this redoes what code wrote ---------- */
   onLang(() => {
@@ -329,9 +386,9 @@ export async function startApp() {
   });
 
   /* ---------- leaderboard ---------- */
-  const boardRow = (e: BoardResp['top'][number], i: number, seasonal: boolean) =>
+  const boardRow = (e: BoardScores['top'][number], i: number, seasonal: boolean) =>
     `<li${e.me ? ' style="outline:2px solid #ffd400"' : ''}><span class="n">${seasonal && i < SEASON_PRIZES.length ? `<span class="medal m${i + 1}">${i + 1}</span>` : i + 1}</span>${avImg(e.avatar, 36, e.look)}<span class="who">${esc(avName(e.avatar))}${e.me ? esc(t().you) : ''}</span><span class="sc">${e.score}</span></li>`;
-  const boardHtml = (list: BoardResp['top'], seasonal: boolean) => list.map((entry, index) => boardRow(entry, index, seasonal)).join('')
+  const boardHtml = (list: BoardScores['top'], seasonal: boolean) => list.map((entry, index) => boardRow(entry, index, seasonal)).join('')
     || `<li><span></span><span></span><span>${esc(t().noScores)}</span><span></span></li>`;
   async function loadBoard(target: string, meId?: string): Promise<Partial<BoardResp>> {
     try {
@@ -356,6 +413,24 @@ export async function startApp() {
   };
   $('boardBack').onclick = () => show('menu');
 
+  const dailyDate = (day: string) => new Intl.DateTimeFormat(getLang(), { dateStyle: 'medium', timeZone: 'Asia/Bangkok' }).format(new Date(day));
+  async function loadDailyBoard(target: string, id: string, day?: string) {
+    try {
+      const query = new URLSearchParams({ id, ...(day && { day }) });
+      const r = await api<DailyBoardResp>(`/api/daily?${query}`);
+      if (!r.ok || !r.day) throw new Error('daily');
+      $(target).innerHTML = boardHtml(r.top ?? [], false);
+      return r;
+    } catch { $(target).innerHTML = `<li><span></span><span>${esc(t().boardFail)}</span><span></span></li>`; return null; }
+  }
+  async function showDaily() {
+    $('dailyMsg').textContent = '';
+    $('dailyTotal').textContent = t().loading;
+    $('dailyBoard').replaceChildren();
+    const result = await loadDailyBoard('dailyBoard', typedId());
+    $('dailyTotal').textContent = result?.day && result.total != null ? `${dailyDate(result.day)} · ${t().boardTotal(result.total)}` : '';
+  }
+
   /* ---------- submit score ---------- */
   async function submit() {
     const p = LS.get<Pending>('srPending');
@@ -368,13 +443,23 @@ export async function startApp() {
     try {
       const r = await api<FinishResp>('/api/finish', { id: p.id, run: p.run, token: p.token, ticks: p.ticks, inputs: p.inputs, rules: p.rules ?? 1 });
       if (r.ok) {
+        const courseDay = r.courseDay ?? p.courseDay;
+        if (!courseDay && p.ticks && p.inputs && r.score != null) {
+          savePersonalGhost(p.id, { seed: p.seed, ticks: p.ticks, inputs: p.inputs, rules: p.rules ?? 1, score: r.score });
+        }
         LS.set('srPending', null); game.sess = null;
         void loadWardrobe(p.id);                        // boxes picked up on this run count now that it verified
-        $('doneHead').textContent = t().submittedRun(r.used!); $('doneScore').textContent = t().thisRun(r.score!);
+        $('doneHead').textContent = courseDay ? `${t().dailyTitle} · ${dailyDate(courseDay)}` : t().submittedRun(r.used!);
+        $('doneScore').textContent = t().thisRun(r.score!);
         $('doneRank').textContent = t().bestOf(avName(p.avatar), r.best!);
         ag.textContent = t().playAgain; ag.style.display = 'block';
-        ag.onclick = () => void startRun(p.id, $('doneMsg'), ag, () => t().playAgain);
+        ag.onclick = () => void startRun(p.id, $('doneMsg'), ag, () => t().playAgain, !!courseDay);
         $('homeBtn').style.display = 'block';
+        if (courseDay) {
+          const b = await loadDailyBoard('doneBoard', p.id, courseDay);
+          if (b?.rank && b.best != null && b.total != null) $('doneRank').textContent = t().bestRank(avName(p.avatar), b.best, b.rank, b.total, false);
+          return;
+        }
         const b = await loadBoard('doneBoard', p.id);
         if (b.rank && b.best != null && b.total != null) {
           const seasonal = b.season?.kind === 'active';

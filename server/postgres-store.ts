@@ -1,16 +1,18 @@
 import postgres from 'postgres';
-import { SEASON_PRIZES, type SeasonWindow } from '../shared/seasons.js';
+import { FIRST_SEASON_START, SEASON_PRIZES, type SeasonWindow } from '../shared/seasons.js';
+import { WEEKLY_MISSIONS, type MissionProgress } from '../shared/missions.js';
 import type { BoardEntry, Store } from './store.js';
 
 export function createPostgresStore(url: string): Store {
   const sql = postgres(url, { ssl: 'require', prepare: false, max: 1, idle_timeout: 5, connect_timeout: 10 });
 
   // best run per employee, hidden players excluded; ties go to whoever reached that score first
-  const ranked = (season: SeasonWindow | null) => sql`
+  const courseFilter = (day?: string) => day ? sql`course_day = ${day}` : sql`course_day is null`;
+  const ranked = (season: SeasonWindow | null, courseDay?: string) => sql`
     select b.*, row_number() over (order by b.score desc, b.finished_at, b.id)::int as rank
     from (
     select distinct on (emp_id) emp_id, score, finished_at, id
-    from safety_run_runs r where score is not null and game_seed is not null
+    from safety_run_runs r where score is not null and game_seed is not null and ${courseFilter(courseDay)}
       ${season ? sql`and finished_at >= ${season.start} and finished_at < ${season.end}` : sql``}
       and not exists (select 1 from safety_run_players p where p.emp_id = r.emp_id and p.hidden)
     order by emp_id, score desc, finished_at, id
@@ -29,6 +31,8 @@ export function createPostgresStore(url: string): Store {
        and to_regclass('safety_run_settled_seasons') is not null
        and to_regclass('safety_run_announce_audio') is not null
        and exists (select 1 from pg_attribute where attrelid = to_regclass('safety_run_runs') and attname = 'dist' and not attisdropped)
+       and exists (select 1 from pg_attribute where attrelid = to_regclass('safety_run_runs') and attname = 'mission_ppe_sets' and not attisdropped)
+       and exists (select 1 from pg_attribute where attrelid = to_regclass('safety_run_runs') and attname = 'course_day' and not attisdropped)
        and exists (select 1 from pg_attribute where attrelid = to_regclass('safety_run_cosmetics') and attname = 'dupe' and not attisdropped) as ok`
     .then(([r]) => !!r?.ok);
 
@@ -58,6 +62,8 @@ export function createPostgresStore(url: string): Store {
             ua text,
             unique (emp_id, run_no))`;
           await tx`alter table safety_run_runs add column if not exists game_seed bigint`;
+          await tx`alter table safety_run_runs add column if not exists course_day text`;
+          await tx`create index if not exists safety_run_runs_course_day on safety_run_runs (course_day) where course_day is not null`;
           await tx`alter table safety_run_runs drop constraint if exists safety_run_runs_run_no_check`;
           // one avatar per employee, never reused: the sequence hands out each number once
           await tx`create sequence if not exists safety_run_avatar_seq minvalue 0 start 0`;
@@ -71,6 +77,8 @@ export function createPostgresStore(url: string): Store {
           await tx`alter table safety_run_runs add column if not exists loot smallint not null default 0`;
           // metres run, from the verified replay (null for runs finished before it was recorded)
           await tx`alter table safety_run_runs add column if not exists dist integer`;
+          await tx`alter table safety_run_runs add column if not exists mission_ppe_sets integer not null default 0`;
+          await tx`alter table safety_run_runs add column if not exists mission_near_misses integer not null default 0`;
           await tx`alter table safety_run_players add column if not exists equipped jsonb not null default '{}'::jsonb`;
           // one row per opened box: (emp_id, box_no) unique stops two devices opening the same box. A box can repeat an item
           // the player has (dupe); every 5 duplicates make a free box.
@@ -95,6 +103,9 @@ export function createPostgresStore(url: string): Store {
           await tx`create table if not exists safety_run_settled_seasons (starts_at timestamptz primary key)`;
           await tx`alter table safety_run_settled_seasons enable row level security`;
           await tx`alter table safety_run_box_grants add column if not exists season_start timestamptz references safety_run_settled_seasons (starts_at)`;
+          await tx`alter table safety_run_box_grants add column if not exists mission_week timestamptz`;
+          await tx`alter table safety_run_box_grants add column if not exists mission_key text`;
+          await tx`create unique index if not exists safety_run_box_grants_mission on safety_run_box_grants (emp_id, mission_week, mission_key) where mission_key is not null`;
           await tx`create index if not exists safety_run_runs_scored_at on safety_run_runs (finished_at) where score is not null and game_seed is not null`;
           // narration clips for /announce (mp3 bytes), keyed by a hash of voice + text
           await tx`create table if not exists safety_run_announce_audio (
@@ -125,26 +136,31 @@ export function createPostgresStore(url: string): Store {
       return p!.avatar as number;
     },
 
-    async usage(id) {
-      const [s] = await sql`select count(*)::int as used, max(score) filter (where game_seed is not null) as best from safety_run_runs where emp_id = ${id}`;
+    async usage(id, courseDay) {
+      const [s] = await sql`select count(*)::int as used, max(score) filter (where game_seed is not null) as best from safety_run_runs where emp_id = ${id} and ${courseFilter(courseDay)}`;
       return { used: s!.used, best: s!.best };
+    },
+    async nextRunNo(id) {
+      const [r] = await sql<{ next: number }[]>`select coalesce(max(run_no), 0)::int + 1 as next from safety_run_runs where emp_id = ${id}`;
+      return r.next;
     },
 
     async createRun(r) {
-      const rows = await sql`insert into safety_run_runs (emp_id, run_no, name, token_hash, ua, game_seed)
-        values (${r.id}, ${r.runNo}, ${r.name}, ${r.tokenHash}, ${r.ua}, ${r.seed})
+      const rows = await sql`insert into safety_run_runs (emp_id, run_no, name, token_hash, ua, game_seed, course_day)
+        values (${r.id}, ${r.runNo}, ${r.name}, ${r.tokenHash}, ${r.ua}, ${r.seed}, ${r.courseDay ?? null})
         on conflict (emp_id, run_no) do nothing returning id`;
       return rows.length ? Number(rows[0]!.id) : null;
     },
 
     async getRun(runId, id) {
-      const [p] = await sql`select token_hash, score, game_seed, extract(epoch from now() - started_at)::float as secs
+      const [p] = await sql`select token_hash, score, game_seed, course_day, extract(epoch from now() - started_at)::float as secs
         from safety_run_runs where id = ${runId} and emp_id = ${id}`;
-      return p ? { tokenHash: p.token_hash, score: p.score, seed: p.game_seed == null ? null : Number(p.game_seed), secs: p.secs } : null;
+      return p ? { tokenHash: p.token_hash, score: p.score, seed: p.game_seed == null ? null : Number(p.game_seed), secs: p.secs, courseDay: p.course_day } : null;
     },
 
     async finishRun(runId, f) {
-      const [saved] = await sql`update safety_run_runs set score = ${f.score}, secs = ${f.secs}, loot = ${f.loot}, dist = ${f.dist}, finished_at = clock_timestamp()
+      const [saved] = await sql`update safety_run_runs set score = ${f.score}, secs = ${f.secs}, loot = ${f.loot}, dist = ${f.dist}, finished_at = clock_timestamp(),
+        mission_ppe_sets = ${f.missions?.ppeSets ?? 0}, mission_near_misses = ${f.missions?.nearMisses ?? 0}
         where id = ${runId} and score is null returning score`;
       return saved ? saved.score : null;
     },
@@ -154,9 +170,9 @@ export function createPostgresStore(url: string): Store {
       return existing ? existing.score : undefined;
     },
 
-    async leaderboard(id, season) {
+    async leaderboard(id, season, courseDay) {
       const [board] = await sql<{ top: BoardEntry[]; total: number; rank: number; best: number | null }[]>`
-        with ranked as (${ranked(season)})
+        with ranked as (${ranked(season, courseDay)})
         select count(*)::int as total,
           coalesce(max(r.rank) filter (where r.emp_id = ${id}), 0) as rank,
           max(r.score) filter (where r.emp_id = ${id}) as best,
@@ -170,6 +186,29 @@ export function createPostgresStore(url: string): Store {
     async lastSettledSeason() {
       const [row] = await sql<{ last: Date | null }[]>`select max(starts_at) as last from safety_run_settled_seasons`;
       return row.last;
+    },
+
+    async weeklyMissions(id, season) {
+      const first = new Date(FIRST_SEASON_START);
+      const { ppeSets, nearMisses } = WEEKLY_MISSIONS;
+      const [progress] = await sql<MissionProgress[]>`with weeks as (
+        select date_bin('7 days', finished_at, ${first}::timestamptz) as week,
+          sum(mission_ppe_sets)::int as ppe_sets, sum(mission_near_misses)::int as near_misses
+        from safety_run_runs where emp_id = ${id} and game_seed is not null and score is not null
+          and finished_at >= ${first} and finished_at < ${season.end}
+        group by 1
+      ), rewards as (
+        insert into safety_run_box_grants (emp_id, n, mission_week, mission_key)
+        select ${id}, mission.chests, weeks.week, mission.key
+        from weeks cross join lateral (values
+          ('ppeSets', ppe_sets, ${ppeSets.goal}::int, ${ppeSets.chests}::smallint),
+          ('nearMisses', near_misses, ${nearMisses.goal}::int, ${nearMisses.chests}::smallint)
+        ) mission(key, progress, goal, chests)
+        where mission.progress >= mission.goal
+        on conflict (emp_id, mission_week, mission_key) where mission_key is not null do nothing
+      )
+      select ppe_sets as "ppeSets", near_misses as "nearMisses" from weeks where week = ${season.start}`;
+      return progress ?? { ppeSets: 0, nearMisses: 0 };
     },
 
     async settleSeason(season) {

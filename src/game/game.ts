@@ -1,14 +1,17 @@
 import { HZ, type HazardKind } from '../../shared/hazards.js';
+import { DAILY_RULES } from '../../shared/daily.js';
 import { STEP, createRun, type Action, type BonusQuiz, type InputEntry, type Rules, type Run, type SimEvent } from '../../shared/sim.js';
 import type { Sfx } from '../lib/audio.js';
 import type { Frame, GameRenderer, PrevState, SceneState } from '../render/types.js';
 import type { Hud } from '../ui/hud.js';
 import { Tutorial } from './tutorial.js';
+import { EmergencyZone } from './emergency-zone.js';
+import { loadPersonalGhost, type PersonalGhost } from './personal-ghost.js';
 
 export type GameState = 'menu' | 'tutor' | 'play' | 'pause' | 'resume' | 'over';
 
 /** `worn`: what the player wears (cosmetic slot → item id) when the run starts, which dresses the HUD avatar */
-export interface Session { id: string; token: string; run: number; runNo: number; avatar: number; seed: number; worn?: Readonly<Record<string, string>> }
+export interface Session { id: string; token: string; run: number; runNo: number; avatar: number; seed: number; courseDay?: string; worn?: Readonly<Record<string, string>> }
 /** `rules`: the sim rules the run was played by; missing on a run saved by a build before versioning (rules 1) */
 export interface Pending extends Session { score: number; ticks?: number; inputs?: readonly InputEntry[]; rules?: Rules }
 
@@ -41,6 +44,8 @@ export class Game {
   loot = 0;
 
   private tutorial: Tutorial | null = null;
+  private ghost: PersonalGhost | null = null;
+  showPersonalGhost = true;
   /** best distance (m) on this device, set by the app; 0 = none yet */
   pb = 0;
   private acc = 0;
@@ -50,6 +55,7 @@ export class Game {
   private lastT = 0;
   private dirty = true;
   private bonusOpen = false;
+  private emergency: EmergencyZone | null = null;
 
   constructor(private sfx: Sfx, private renderer: GameRenderer, private hud: Hud, private hooks: GameHooks) {}
 
@@ -67,12 +73,14 @@ export class Game {
     this.state = s;
     this.dirty = true;
     this.hud.show(s === 'play' || s === 'pause' || s === 'resume' || s === 'tutor');
+    if (s !== 'play') this.hud.route(null);
     this.hooks.onState(s, previous);
   }
 
   private clear() {
-    this.run = null; this.tutorial = null; this.acc = 0; this.alpha = 1; this.bonusOpen = false;
+    this.run = null; this.tutorial = null; this.ghost = null; this.acc = 0; this.alpha = 1; this.bonusOpen = false;
     this.hud.reset();
+    this.emergency = null;
   }
 
   /** first = true → practice round before the scored run */
@@ -89,8 +97,11 @@ export class Game {
     this.tutorial = null;
     this.hud.tutor(null);
     // dev only: `?start=3000` starts part-way down the corridor to look at a later area (the server replays from 0, so such a score is rejected)
-    const startDist = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('start')) || 0 : 0;
-    this.run = createRun(this.sess.seed, this.sfx.beep, e => this.onSimEvent(e), { startDist });
+    const daily = !!this.sess.courseDay;
+    const startDist = import.meta.env.DEV && !daily ? Number(new URLSearchParams(location.search).get('start')) || 0 : 0;
+    this.run = createRun(this.sess.seed, this.sfx.beep, e => this.onSimEvent(e), { startDist, daily, rules: daily ? DAILY_RULES : undefined });
+    this.emergency = new EmergencyZone(this.sess.seed, startDist);
+    this.ghost = this.showPersonalGhost && !daily && !startDist ? loadPersonalGhost(this.sess.id) : null;
     this.inputs = [];
     this.loot = 0;
     this.acc = 0; this.alpha = 1;
@@ -188,6 +199,7 @@ export class Game {
       if (steps === MAX_STEPS_PER_FRAME) { this.acc = 0; break; } // can't keep up: drop time rather than spiral
       this.snapshot();
       run.step();
+      this.ghost?.advance();
       this.acc -= STEP;
       steps++;
     }
@@ -220,7 +232,11 @@ export class Game {
       this.hud.tutor(t);
     } else if (this.run) {
       const v = this.run.view();
+      if (this.state === 'play') this.hud.route(v.route);
+      if (this.emergency) this.hud.emergency(this.emergency.update(v.dist, this.run.tick));
       frame = { s: v, prev: this.prev, alpha: this.alpha, playing: this.state === 'play', flash: v.flash };
+      const ghost = this.ghost?.frame(this.run.tick, this.alpha);
+      if (ghost) frame.ghosts = [ghost];
       if (this.state === 'play' || this.state === 'pause' || this.state === 'resume') {
         // "ROUND n · GO!" for the first two seconds
         let toast = v.toast, toastT = v.toastT;

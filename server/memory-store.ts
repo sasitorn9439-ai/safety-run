@@ -1,17 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DUPES_PER_BOX } from '../src/cosmetics/wardrobe.js';
-import { SEASON_PRIZES, type SeasonWindow } from '../shared/seasons.js';
+import { SEASON_PRIZES, seasonAt, type SeasonWindow } from '../shared/seasons.js';
+import { MISSION_KEYS, WEEKLY_MISSIONS, type MissionProgress } from '../shared/missions.js';
 import type { AdminRow, Store } from './store.js';
 
 interface Run {
   id: number; empId: string; runNo: number; name: string; tokenHash: string; startedAt: number;
   score: number | null; seed: number; finishedAt: number | null; secs: number | null; loot: number; dist: number | null;
+  missions?: MissionProgress;
+  courseDay?: string;
 }
 
 interface Saved {
   runs: Run[]; opened: [string, { item: string; dupe: boolean }[]][]; worn: [string, Record<string, string>][];
   granted: [string, number][]; avatars: [string, number][]; hidden: string[]; nextId: number; lastSettledSeason: number | null;
+  missionRewards: string[];
 }
 
 /**
@@ -29,6 +33,7 @@ export function createMemoryStore(file?: string): Store {
   const runs: Run[] = saved.runs ?? [];
   const opened = new Map(saved.opened), worn = new Map(saved.worn);
   let granted = new Map(saved.granted);
+  let missionRewards = new Set(saved.missionRewards);
   const avatars = new Map(saved.avatars);
   const hidden = new Set(saved.hidden);
   let lastSettledSeason = saved.lastSettledSeason ?? null;
@@ -37,9 +42,9 @@ export function createMemoryStore(file?: string): Store {
   const audio = new Map<string, Buffer>();
 
   // written to a temp file and renamed, so a restart mid-write never leaves half a file
-  const save = (boxGrants = granted, settled = lastSettledSeason) => {
+  const save = (boxGrants = granted, settled = lastSettledSeason, rewards = missionRewards) => {
     if (!file) return;
-    const data: Saved = { runs, opened: [...opened], worn: [...worn], granted: [...boxGrants], avatars: [...avatars], hidden: [...hidden], nextId, lastSettledSeason: settled };
+    const data: Saved = { runs, opened: [...opened], worn: [...worn], granted: [...boxGrants], avatars: [...avatars], hidden: [...hidden], nextId, lastSettledSeason: settled, missionRewards: [...rewards] };
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file + '.tmp', JSON.stringify(data));
     fs.renameSync(file + '.tmp', file);
@@ -47,10 +52,10 @@ export function createMemoryStore(file?: string): Store {
 
   type ScoredRun = Run & { score: number; finishedAt: number };
   const compare = (a: ScoredRun, b: ScoredRun) => b.score - a.score || a.finishedAt - b.finishedAt || a.id - b.id;
-  const bests = (season: SeasonWindow | null) => {
+  const bests = (season: SeasonWindow | null, courseDay?: string) => {
     const by = new Map<string, ScoredRun>();
     for (const r of runs) {
-      if (r.score == null || r.seed == null || r.finishedAt == null || hidden.has(r.empId)) continue;
+      if (r.score == null || r.seed == null || r.finishedAt == null || r.courseDay !== courseDay || hidden.has(r.empId)) continue;
       if (season && (r.finishedAt < +season.start || r.finishedAt >= +season.end)) continue;
       const scored = { ...r, score: r.score, finishedAt: r.finishedAt };
       const cur = by.get(r.empId);
@@ -66,26 +71,28 @@ export function createMemoryStore(file?: string): Store {
       if (!avatars.has(id)) { avatars.set(id, avatars.size); save(); }
       return avatars.get(id)!;
     },
-    async usage(id) {
-      const mine = runs.filter(r => r.empId === id);
+    async usage(id, courseDay) {
+      const mine = runs.filter(r => r.empId === id && r.courseDay === courseDay);
       const scores = mine.filter(r => r.score != null).map(r => r.score!);
       return { used: mine.length, best: scores.length ? Math.max(...scores) : null };
     },
+    async nextRunNo(id) { return runs.reduce((max, r) => r.empId === id ? Math.max(max, r.runNo) : max, 0) + 1; },
     async createRun(r) {
       if (runs.some(x => x.empId === r.id && x.runNo === r.runNo)) return null;
-      const run: Run = { id: nextId++, empId: r.id, runNo: r.runNo, name: r.name, tokenHash: r.tokenHash, startedAt: Date.now(), score: null, seed: r.seed, finishedAt: null, secs: null, loot: 0, dist: null };
+      const run: Run = { id: nextId++, empId: r.id, runNo: r.runNo, name: r.name, tokenHash: r.tokenHash, startedAt: Date.now(), score: null, seed: r.seed, finishedAt: null, secs: null, loot: 0, dist: null, courseDay: r.courseDay };
       runs.push(run);
       save();
       return run.id;
     },
     async getRun(runId, id) {
       const r = runs.find(x => String(x.id) === runId && x.empId === id);
-      return r ? { tokenHash: r.tokenHash, score: r.score, seed: r.seed, secs: (Date.now() - r.startedAt) / 1000 } : null;
+      return r ? { tokenHash: r.tokenHash, score: r.score, seed: r.seed, secs: (Date.now() - r.startedAt) / 1000, courseDay: r.courseDay ?? null } : null;
     },
     async finishRun(runId, f) {
       const r = runs.find(x => String(x.id) === runId);
       if (!r || r.score != null) return null;
       r.score = f.score; r.secs = f.secs; r.finishedAt = Date.now(); r.loot = f.loot; r.dist = f.dist;
+      r.missions = f.missions;
       save();
       return f.score;
     },
@@ -93,8 +100,8 @@ export function createMemoryStore(file?: string): Store {
       const r = runs.find(x => String(x.id) === runId);
       return r ? r.score : undefined;
     },
-    async leaderboard(id, season) {
-      const b = bests(season);
+    async leaderboard(id, season, courseDay) {
+      const b = bests(season, courseDay);
       const idx = id ? b.findIndex(r => r.empId === id) : -1;
       return {
         top: b.slice(0, 20).map(r => ({ empId: r.empId, avatar: avatars.get(r.empId) ?? null, score: r.score, look: { ...worn.get(r.empId) } })),
@@ -104,6 +111,34 @@ export function createMemoryStore(file?: string): Store {
       };
     },
     async lastSettledSeason() { return lastSettledSeason == null ? null : new Date(lastSettledSeason); },
+    async weeklyMissions(id, season) {
+      const weeks = new Map<number, MissionProgress>();
+      for (const r of runs) {
+        if (r.empId !== id || r.seed == null || r.finishedAt == null || !r.missions) continue;
+        const week = seasonAt(r.finishedAt);
+        if (!week || week.start > season.start) continue;
+        const progress = weeks.get(+week.start) ?? { ppeSets: 0, nearMisses: 0 };
+        for (const key of MISSION_KEYS) progress[key] += r.missions[key];
+        weeks.set(+week.start, progress);
+      }
+      const rewards = new Set(missionRewards);
+      let boxes = 0;
+      for (const [week, progress] of weeks) {
+        for (const key of MISSION_KEYS) {
+          const mission = WEEKLY_MISSIONS[key], claim = `${id}:${week}:${key}`;
+          if (progress[key] < mission.goal || rewards.has(claim)) continue;
+          rewards.add(claim);
+          boxes += mission.chests;
+        }
+      }
+      if (boxes) {
+        const nextGrants = new Map(granted).set(id, (granted.get(id) ?? 0) + boxes);
+        save(nextGrants, lastSettledSeason, rewards);
+        granted = nextGrants;
+        missionRewards = rewards;
+      }
+      return weeks.get(+season.start) ?? { ppeSets: 0, nearMisses: 0 };
+    },
     async settleSeason(season) {
       if (lastSettledSeason != null && +season.start <= lastSettledSeason) return;
       const boxGrants = new Map(granted);

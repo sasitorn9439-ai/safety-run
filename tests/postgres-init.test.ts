@@ -87,4 +87,35 @@ gate('postgres init', () => {
     ]);
     expect((await store.wardrobe('1001')).earned).toBe(50);
   });
+
+  it('adds weekly mission chests once even when two requests cross the goal together', async () => {
+    const first = seasonStartingAt(FIRST_SEASON_START), second = seasonStartingAt(+first.end);
+    const store = createPostgresStore(url!), other = createPostgresStore(url!);
+    await store.init();
+    await other.init();
+    await sql`truncate safety_run_box_grants`;
+    await sql`insert into safety_run_runs (emp_id, run_no, name, token_hash, game_seed, score, finished_at, mission_ppe_sets, mission_near_misses) values
+      ('2001', 1, '', '', 1, 100, ${first.start}, 1, 9),
+      ('2001', 2, '', '', 1, 150, ${first.start}, 2, 11),
+      ('2001', 3, '', '', 1, 150, ${second.start}, 1, 1)`;
+    const progress = await Promise.all([store.weeklyMissions('2001', second), other.weeklyMissions('2001', second)]);
+    expect(progress).toEqual([{ ppeSets: 1, nearMisses: 1 }, { ppeSets: 1, nearMisses: 1 }]);
+    expect((await store.wardrobe('2001')).earned).toBe(10);
+  });
+
+  it('uses separate rankings and attempt counts for daily and season runs', async () => {
+    const store = createPostgresStore(url!);
+    await store.init();
+    const id = '4001', day = '2026-11-30';
+    await store.avatarOf(id);
+    const create = async (courseDay?: string) => store.createRun({ id, runNo: await store.nextRunNo(id), name: '', tokenHash: '', ua: '', seed: 1, courseDay });
+    const daily = String(await create(day)), standard = String(await create());
+    await store.finishRun(daily, { score: 90, secs: 1, dist: 90, loot: 0 });
+    await store.finishRun(standard, { score: 10, secs: 1, dist: 10, loot: 0 });
+    expect(await store.getRun(daily, id)).toMatchObject({ courseDay: day });
+    expect(await store.usage(id)).toEqual({ used: 1, best: 10 });
+    expect(await store.usage(id, day)).toEqual({ used: 1, best: 90 });
+    expect(await store.leaderboard(id, null)).toMatchObject({ total: 1, rank: 1, best: 10 });
+    expect(await store.leaderboard(id, null, day)).toMatchObject({ total: 1, rank: 1, best: 90 });
+  });
 });
