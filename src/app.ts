@@ -117,8 +117,8 @@ export async function startApp() {
     setTimeout(() => { show('over'); tally.play(run); }, 350);
   }
 
-  /* ---------- how to play, prizes and what's new: modals over the menu ---------- */
-  function menuModal(name: 'how' | 'news' | 'prize' | 'ward', onClose = () => {}, onOpen = () => {}) {
+  /* ---------- modals over the menu ---------- */
+  function menuModal(name: 'how' | 'news' | 'ward', onClose = () => {}, onOpen = () => {}) {
     const ov = $(name + 'Ov');
     const close = () => { ov.classList.remove('on'); $(name + 'Btn').focus(); onClose(); };
     const open = () => { onOpen(); ov.classList.add('on'); $(name + 'Close').focus({ preventScroll: true }); ov.querySelector('.card')!.scrollTop = 0; };
@@ -127,7 +127,7 @@ export async function startApp() {
     ov.onclick = e => { if (e.target === ov) close(); };   // a tap on the dimmed backdrop closes it
     return { ov, open, close };
   }
-  const how = menuModal('how'), prize = menuModal('prize'), ward = menuModal('ward', wardrobe.close, wardrobe.open);
+  const how = menuModal('how'), ward = menuModal('ward', wardrobe.close, wardrobe.open);
   // what's new opens by itself once per version
   const newsVersion = $('newsOv').dataset.version!;
   const news = menuModal('news', () => LS.set('srNewsSeen', newsVersion));
@@ -213,7 +213,7 @@ export async function startApp() {
   const KEYS: Record<string, Action> = { arrowleft: 'left', a: 'left', arrowright: 'right', d: 'right', arrowup: 'up', w: 'up', ' ': 'up', arrowdown: 'down', s: 'down' };
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && ward.ov.classList.contains('on') && wardrobe.escape()) return;
-    for (const m of [news, how, prize, ward]) if (e.key === 'Escape' && m.ov.classList.contains('on')) { m.close(); return; }
+    for (const m of [news, how, ward]) if (e.key === 'Escape' && m.ov.classList.contains('on')) { m.close(); return; }
     if ((e.target as HTMLElement).tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
     if (k === 'escape' || k === 'p') {

@@ -13,7 +13,7 @@ import { PRIZE_ART, prizeKind, type PrizeKind } from './art.js';
 import { narrate } from './narrator.js';
 import { Run, burst, easeOut, flash, reduced, sfxCount, sfxReveal, sfxTick } from './fx.js';
 
-/** the prize's name and a short tag, from the same strings the game's prize screen shows */
+/** The prize's name and a short tag for the EHS Day results deck. */
 export function prizeText(rank: number): { name: string; tag: string } {
   if (rank === 1) return { name: th.prize1Item, tag: th.prize1 };
   if (rank <= 5) return { name: th.prize2Item, tag: th.prize2 };
