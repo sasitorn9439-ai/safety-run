@@ -127,9 +127,9 @@
       "maxY": 329
     },
     "jump": {
-      "minX": 96,
+      "minX": 86,
       "minY": 18,
-      "maxX": 286,
+      "maxX": 297,
       "maxY": 331
     },
     "slide": {
