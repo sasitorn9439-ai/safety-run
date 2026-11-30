@@ -33,6 +33,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .event{display:table;margin:0 0 8px;padding:2px 8px;border-radius:6px;background:var(--y);color:#111;font-size:13px;font-weight:800}
 h1{margin:0;font-size:clamp(26px,8.1vw,44px);line-height:1.05;font-weight:800;color:var(--y)}
 h2{margin:0 0 8px;font-size:28px;line-height:1.2;font-weight:600}
+.ended-banner{display:flex;align-items:center;gap:8px;margin:0 0 14px;padding:10px 12px;border-radius:10px;background:rgba(255,212,0,.12);border:1px solid var(--y);color:var(--y);font-weight:700;font-size:14px;line-height:1.35}
+.ended-banner svg{flex:none;width:20px;height:20px}
+.ended-banner span{color:var(--ink);font-weight:400}
 .sub{margin:0 0 16px;color:var(--secondary);font-size:15px}
 .en{color:var(--muted);font-size:14px}
 ul{list-style:none;padding:0;margin:0 0 16px;display:grid;gap:8px}
