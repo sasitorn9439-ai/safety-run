@@ -103,7 +103,7 @@ function manifest(baked: Baked[]) {
     animations: Object.fromEntries(ANIMS.map(a => [a.name, {
       image: `${a.name}.png`, frames: a.frames, cols: a.cols, rows: Math.ceil(a.frames / a.cols),
       fps: a.fps, loop: a.loop, tags: a.tags ?? {},
-      note: variant === '1' && a.name === 'slide'
+      note: variant && a.name === 'slide'
         ? 'Bends both knees, tucks the head, holds low, then stands back up.'
         : a.note,
     }])),

@@ -27,10 +27,56 @@ const JUMP_ARM_LIFT = [0, 0, .16, .36, .60, .79, .94, 1, .93, .74, .48, .24, .09
 const CROUCH_DEPTH = [0, .08, .38, .76, 1, .99, .97, .96, .97, .99, .74, .40, .13, 0];
 const CROUCH_STANCE = [0, .22, .78, 1, 1, 1, 1, 1, 1, 1, 1, .88, .40, 0];
 
-// Follow the lower edge of the head on the reference so it can tuck independently of the cape.
-const HEAD_EDGE = [[310, 641], [350, 665], [375, 689], [400, 707], [440, 722], [475, 729],
-  [525, 735], [600, 738], [650, 738], [700, 736], [750, 732], [790, 726], [825, 716],
-  [850, 706], [875, 686], [900, 661], [945, 641]] as const;
+type Cut = readonly (readonly [number, number])[];
+
+// Trace each reference's neckline and hips so the head can tuck and the knees can bend independently.
+const crouchShapes: Record<MascotVariant, {
+  head: Cut; hips: Cut; neck: number; headDrop: number; bodyDrop: number;
+  legWidth: number; legHeight: number; hipOverlap: number;
+}> = {
+  '1': {
+    head: [[0, 641], [310, 641], [350, 665], [375, 689], [400, 707], [440, 722], [475, 729],
+      [525, 735], [600, 738], [650, 738], [700, 736], [750, 732], [790, 726], [825, 716],
+      [850, 706], [875, 686], [900, 661], [945, 641], [1254, 641]],
+    hips: [[0, 982], [450, 973], [508, 960], [558, 976], [585, 991], [618, 1001],
+      [658, 995], [694, 974], [737, 968], [776, 982], [1254, 982]],
+    neck: -.42, headDrop: .292, bodyDrop: .190, legWidth: 1, legHeight: 1, hipOverlap: 0,
+  },
+  '2': {
+    head: [[0, 650], [338, 650], [375, 679], [400, 706], [425, 722], [465, 736],
+      [500, 743], [550, 749], [625, 750], [700, 748], [750, 743], [800, 731],
+      [825, 721], [850, 705], [875, 679], [912, 650], [1254, 650]],
+    hips: [[0, 949], [490, 949], [526, 950], [555, 967], [595, 985], [640, 994],
+      [682, 984], [730, 955], [750, 946], [1254, 949]],
+    neck: -.39, headDrop: .264, bodyDrop: .166, legWidth: .96, legHeight: .94, hipOverlap: 0,
+  },
+  '3': {
+    head: [[0, 646], [325, 646], [350, 671], [375, 694], [400, 712], [450, 731],
+      [500, 743], [550, 749], [600, 751], [650, 751], [700, 748], [750, 742],
+      [800, 731], [825, 724], [850, 711], [875, 692], [900, 669], [925, 643], [1254, 643]],
+    hips: [[0, 995], [441, 995], [472, 983], [520, 977], [561, 997], [594, 1020],
+      [643, 1032], [692, 1015], [730, 991], [766, 987], [1254, 994]],
+    neck: -.40, headDrop: .280, bodyDrop: .179, legWidth: 1.04, legHeight: 1, hipOverlap: 0,
+  },
+  '4': {
+    head: [[0, 696], [182, 696], [200, 717], [225, 745], [250, 765], [275, 780], [300, 791],
+      [350, 807], [400, 818], [450, 825], [500, 830], [550, 833], [625, 834],
+      [700, 833], [750, 830], [800, 824], [850, 816], [900, 804], [950, 787],
+      [975, 776], [1000, 759], [1025, 739], [1050, 705], [1066, 696], [1254, 696]],
+    hips: [[0, 1048], [442, 1048], [502, 1043], [520, 1032], [571, 1059],
+      [615, 1071], [666, 1062], [726, 1034], [786, 1046], [815, 1052], [1254, 1052]],
+    neck: -.296, headDrop: .205, bodyDrop: .115, legWidth: 1.26, legHeight: .67, hipOverlap: 0,
+  },
+  '5': {
+    head: [[0, 568], [268, 568], [290, 610], [325, 647], [350, 665], [375, 675],
+      [425, 691], [475, 699], [525, 704], [575, 705], [625, 702], [675, 694],
+      [725, 682], [775, 667], [800, 655], [825, 637], [850, 614], [872, 578],
+      [900, 557], [1254, 557]],
+    hips: [[0, 886], [415, 886], [458, 896], [509, 911], [557, 935], [617, 947],
+      [635, 926], [650, 915], [681, 904], [713, 907], [753, 902], [800, 882], [1254, 886]],
+    neck: -.415, headDrop: .284, bodyDrop: .166, legWidth: .99, legHeight: 1.09, hipOverlap: .06,
+  },
+};
 
 function drawPath(c: CanvasRenderingContext2D, points: readonly (readonly [number, number])[]) {
   c.beginPath();
@@ -97,20 +143,32 @@ export async function loadTexturedMascot(variant: MascotVariant) {
     c.scale(source.width / (right - left), source.height / (bottom - top));
     c.translate(-left, -top);
   };
-  let torso: HTMLCanvasElement | null = null;
-  let jumpBody: HTMLCanvasElement | null = null;
-  let head: HTMLCanvasElement | null = null;
-  let cape: HTMLCanvasElement | null = null;
-  if (variant === '1') {
-    torso = canvas(source.width, source.height);
-    const torsoCtx = torso.getContext('2d')!;
-    sourceTransform(torsoCtx);
-    // Keep the cape and hips from the reference. The legs below this edge are drawn as separate joints.
-    drawPath(torsoCtx, [[0, 0], [1254, 0], [1254, 982], [776, 982], [737, 968], [694, 974], [658, 995],
-      [618, 1001], [585, 991], [558, 976], [508, 960], [450, 973], [0, 982]]);
-    torsoCtx.clip();
-    torsoCtx.drawImage(image, 0, 0);
+  const crouch = crouchShapes[variant];
+  const torso = canvas(source.width, source.height);
+  const torsoCtx = torso.getContext('2d')!;
+  sourceTransform(torsoCtx);
+  drawPath(torsoCtx, [[0, 0], [original.width, 0], ...crouch.hips.toReversed()]);
+  torsoCtx.clip();
+  torsoCtx.drawImage(image, 0, 0);
 
+  const head = canvas(source.width, source.height);
+  const headCtx = head.getContext('2d')!;
+  sourceTransform(headCtx);
+  drawPath(headCtx, [[0, 0], [original.width, 0], ...crouch.head.toReversed()]);
+  headCtx.clip();
+  headCtx.drawImage(image, 0, 0);
+
+  const cape = canvas(source.width, source.height);
+  const capeCtx = cape.getContext('2d')!;
+  sourceTransform(capeCtx);
+  drawPath(capeCtx, [...crouch.head.map(([x, y]) => [x, y + 2] as const),
+    [original.width, original.height], [0, original.height]]);
+  capeCtx.clip();
+  capeCtx.resetTransform();
+  capeCtx.drawImage(torso, 0, 0);
+
+  let jumpBody: HTMLCanvasElement | null = null;
+  if (variant === '1') {
     jumpBody = canvas(source.width, source.height);
     const bodyCtx = jumpBody.getContext('2d')!;
     bodyCtx.drawImage(source, 0, 0);
@@ -120,24 +178,6 @@ export async function loadTexturedMascot(variant: MascotVariant) {
       drawPath(bodyCtx, mask);
       bodyCtx.fill();
     }
-
-    head = canvas(source.width, source.height);
-    const headCtx = head.getContext('2d')!;
-    sourceTransform(headCtx);
-    drawPath(headCtx, [[0, 0], [1254, 0], [1254, 641], ...HEAD_EDGE.toReversed(), [0, 641]]);
-    headCtx.clip();
-    headCtx.drawImage(image, 0, 0);
-
-    cape = canvas(source.width, source.height);
-    const capeCtx = cape.getContext('2d')!;
-    capeCtx.save();
-    sourceTransform(capeCtx);
-    drawPath(capeCtx, [[0, 643], ...HEAD_EDGE.map(([x, y]) => [x, y + 2] as const),
-      [1254, 643], [1254, 1254], [0, 1254]]);
-    capeCtx.clip();
-    capeCtx.setTransform(1, 0, 0, 1, 0, 0);
-    capeCtx.drawImage(torso, 0, 0);
-    capeCtx.restore();
   }
   const warped = canvas(source.width, source.height + 2 * PAD);
   const warp = warped.getContext('2d')!;
@@ -151,26 +191,29 @@ export async function loadTexturedMascot(variant: MascotVariant) {
     .map(r => Math.min(h, Math.round(r * h))))].sort((a, b) => a - b);
 
   return (ctx: CanvasRenderingContext2D, pose: Pose2D, animation: string, frame: number) => {
-    if (animation === 'slide' && torso && head && cape) {
+    if (animation === 'slide') {
       const depth = CROUCH_DEPTH[frame];
       const x = -origin / UNIT, y = -h / UNIT, w = source.width / UNIT;
-      const neck = -.42;
-      drawCrouchLegs(ctx, depth, CROUCH_STANCE[frame]);
+      const { neck, headDrop, bodyDrop, legWidth, legHeight, hipOverlap } = crouch;
+      ctx.save();
+      ctx.scale(legWidth, legHeight);
+      drawCrouchLegs(ctx, depth, CROUCH_STANCE[frame], hipOverlap);
+      ctx.restore();
       if (!depth) {
         ctx.drawImage(torso, x, y, w, h / UNIT);
         return;
       }
       // Lean forward over the knees, projecting the cape toward the ground.
       ctx.save();
-      ctx.translate(0, neck + .190 * depth);
+      ctx.translate(0, neck + bodyDrop * depth);
       ctx.scale(1 + .07 * depth, 1 - .36 * depth);
       ctx.drawImage(cape, x, y - neck, w, h / UNIT);
       ctx.restore();
       // The head keeps its shape as the neck tucks into the shoulders.
-      ctx.drawImage(head, x, y + .292 * depth, w, h / UNIT);
+      ctx.drawImage(head, x, y + headDrop * depth, w, h / UNIT);
       return;
     }
-    const runningTorso = animation === 'run' ? torso : null;
+    const runningTorso = animation === 'run' && variant === '1' ? torso : null;
     const armLift = jumpBody && animation === 'jump' ? JUMP_ARM_LIFT[frame] : 0;
     const texture = (armLift ? jumpBody : runningTorso) ?? source;
     warp.clearRect(0, 0, warped.width, warped.height);

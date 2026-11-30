@@ -112,11 +112,11 @@ function drawCrouchLimb(c: CanvasRenderingContext2D, from: Pt, to: Pt, topWidth:
   polygon(c, nx > 0 ? '#f6e9e9' : '#cbb9ba', [a, from, to, d]);
 }
 
-export function drawCrouchLegs(c: CanvasRenderingContext2D, depth: number, stance: number) {
+export function drawCrouchLegs(c: CanvasRenderingContext2D, depth: number, stance: number, hipOverlap: number) {
   for (const side of [-1, 1]) {
     const angle = -.08 * side * stance;
     const size = 1.025;
-    const hip = { x: side * .074, y: -.205 + .121 * depth };
+    const hip = { x: side * .074, y: -.205 + .121 * depth - hipOverlap };
     const knee = { x: side * (.083 + .126 * depth), y: -.127 + .007 * depth };
     const ankle = { x: side * (.074 + .079 * stance), y: -bootGround(angle, size, size) };
     drawCrouchLimb(c, hip, knee, .050, .039);
