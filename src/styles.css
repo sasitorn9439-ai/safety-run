@@ -102,6 +102,12 @@ li b{display:grid;place-items:center;height:36px;border-radius:8px;background:#1
 .btn:disabled{opacity:.6}
 .q{font-size:19px;font-weight:600;line-height:1.3;margin:6px 0 2px}
 .small{font-size:13px;color:var(--muted);margin-top:12px;text-align:center}
+.mission-list{display:grid;gap:8px}
+.mission{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.mission progress{width:100%;grid-column:1/-1;accent-color:var(--y)}
+.mission small{color:var(--muted);grid-column:1/-1}
+.ghost-toggle{display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.ghost-toggle input{accent-color:var(--y)}
 @media (prefers-reduced-motion:reduce){.ov{backdrop-filter:none}}
 
 /* ---------- in-game HUD (DOM, so Thai text stays crisp and animates with CSS) ---------- */
@@ -124,6 +130,12 @@ li b{display:grid;place-items:center;height:36px;border-radius:8px;background:#1
 .hud-pb u{display:block;height:100%;width:0;background:var(--y);transform-origin:left;text-decoration:none}
 .hud-pb.beat{color:#3ccf7a;font-weight:600}.hud-pb.beat u{background:#3ccf7a}
 .hud-chips{position:absolute;top:108px;left:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.route-prompt,.route-status{position:absolute;bottom:24px;left:12px;right:12px;text-align:center}
+.route-prompt:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:8px;pointer-events:auto}
+.route-prompt button{min-height:52px;border:1px solid var(--y);border-radius:8px;background:#1c201a;color:#fff;font:inherit;cursor:pointer}
+.route-prompt button:last-child{border-color:#ff9d59;background:#342418}
+.route-prompt small{display:block;color:#ffd2b2;font-size:12px}
+.route-status{width:max-content;margin:auto;padding:3px 8px;border-radius:4px;background:#342418;color:#ffd2b2;font-size:13px}
 .chip{display:flex;align-items:center;gap:6px;padding:3px 10px 3px 4px;border-radius:8px;background:rgba(0,0,0,.55);border:2px solid var(--c,#ffd400);color:#fff;font:600 15px/1.2 Kanit,sans-serif;font-variant-numeric:tabular-nums}
 .chip img{width:26px;height:26px}
 .chip b{color:var(--c,#ffd400);font-size:17px}
@@ -135,6 +147,10 @@ li b{display:grid;place-items:center;height:36px;border-radius:8px;background:#1
 .zone strong{display:block;font:600 19px/1.2 Kanit,sans-serif}
 .zone span{display:block;font-size:13px;color:#c9ced6;line-height:1.3}
 .zone-tint{position:absolute;inset:0;pointer-events:none;background:transparent;transition:background 1.4s;z-index:0;mix-blend-mode:normal}
+.emergency-light{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse 70% 53% at 50% 66%,transparent 24%,#31151438 65%,#0e0a0be8 100%);transition:opacity .4s}
+.emergency-light.on{opacity:1}
+.emergency-status{position:absolute;top:102px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:3px 10px;border-radius:5px;border:1px solid #fca36b;background:#301812;color:#ffdcc1;font-size:13px;text-align:center}
+@media(prefers-reduced-motion:reduce){.emergency-light{transition:none}}
 .zone-tint.pulse{animation:zone-pulse 1.1s ease-in-out infinite alternate}
 @keyframes zone-pulse{from{opacity:.55}to{opacity:1}}
 .hud-coins b{font-size:18px;line-height:1.2;font-weight:600;color:var(--y);font-variant-numeric:tabular-nums}

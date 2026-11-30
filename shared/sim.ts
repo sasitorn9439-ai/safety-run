@@ -49,7 +49,7 @@ export const SPARK_HALF_CYCLE = 48;
 export const ROW_SECONDS = 0.9;
 
 /** `audit` only exists in a tournament: another player's Spot Audit reached this player */
-export type Action = 'left' | 'right' | 'up' | 'down' | 'audit';
+export type Action = 'left' | 'right' | 'up' | 'down' | 'audit' | 'route-standard' | 'route-maintenance';
 /** [tick, action] or [tick, answer index] */
 export type InputEntry = readonly [tick: number, action: Action | number];
 export type Beep = (freq: number, dur?: number, type?: OscillatorType, vol?: number) => void;
@@ -129,11 +129,16 @@ export const REVIVE_INV_SECONDS = 3;
  * verifies. Bump it for any change to what the sim does, and keep the older behaviour behind `rules`.
  *   1: before the bonus question gave invincibility; 2 s of it after a revive
  *   2: BONUS_INV_SECONDS after every bonus question, plus BONUS_SPRINT_SECONDS of sprint for a right one; REVIVE_INV_SECONDS after a revive
+ *   3: optional maintenance routes in solo runs
  */
-export const RULES = 2;
-export type Rules = 1 | 2;
+export const RULES = 3;
+export type Rules = 1 | 2 | 3;
 /** the rules a submitted run asked for; a body without one comes from a build before versioning, which played by 1 */
-export const rulesOf = (v: unknown): Rules | null => v == null ? 1 : v === 1 || v === 2 ? v : null;
+export const rulesOf = (v: unknown): Rules | null => v == null ? 1 : v === 1 || v === 2 || v === 3 ? v : null;
+
+const ROUTE_INTERVAL = 1500;
+const ROUTE_CHOICE_METRES = 120;
+const MAINTENANCE_METRES = 360;
 
 /**
  * A cosmetic loot box: pure collectible, it never touches the score, so a run with or without one replays to the same points.
@@ -145,7 +150,7 @@ export const LOOT_GAP = 500, LOOT_CHANCE = 0.25;
 
 /** Things the renderer may want to react to (particles, shake). Purely cosmetic: never feeds back into the sim. */
 export type SimEvent =
-  | { type: 'pickup' } | { type: 'coin' } | { type: 'saved' } | { type: 'near' } | { type: 'bonus' } | { type: 'loot' }
+  | { type: 'pickup' } | { type: 'coin' } | { type: 'saved' } | { type: 'near' } | { type: 'bonus' } | { type: 'loot' } | { type: 'ppe-set' }
   | { type: 'power'; t: PowerType }
   | { type: 'crash'; kind: HazardKind };
 export type Emit = (event: SimEvent) => void;
@@ -206,6 +211,7 @@ export interface RunView {
   slow: number; magnet: number; lift: number; hearts: number;
   /** a bonus coin was just touched: answer it (same `answer` call as a revive) for the points, or let it time out */
   pendingBonus: BonusQuiz | null;
+  route: 'choice' | 'maintenance' | null;
   /** tournament only */
   tour: TourView | null;
 }
@@ -282,7 +288,7 @@ const OFFICER = [
 const BOX_REWARDS = [['coins', 35, '+10 เหรียญ'], ['shield', 20, 'โล่ PPE'], ['double', 20, 'คะแนน x2'], ['broom', 15, 'ไม้กวาด 5ส'], ['estop', 10, 'E-Stop']] as const;
 
 /** `startDist` starts the run part-way down the corridor (tests and tools only: a real run, and the server's replay, always start at 0) */
-export interface RunOptions { startDist?: number; movementOnly?: boolean; tour?: TourOptions; /** default RULES */ rules?: Rules }
+export interface RunOptions { startDist?: number; movementOnly?: boolean; tour?: TourOptions; daily?: boolean; /** default RULES */ rules?: Rules }
 
 /** the deck of tournament questions in the order this seed deals them (the same for every player on the seed) */
 function deck(random: () => number) {
@@ -321,6 +327,10 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
   // tournament: its own random streams, so the track (main stream) stays the same for every player whatever they answer
   const tour = opts.tour ?? null;
   const rules = opts.rules ?? RULES;
+  const routesEnabled = rules >= 3 && !tour && !opts.daily && !opts.movementOnly;
+  let nextRoute = (Math.floor(dist / ROUTE_INTERVAL) + 1) * ROUTE_INTERVAL;
+  let maintenanceEnd = 0, maintenanceLoot = false;
+  const routeOpen = () => routesEnabled && dist >= nextRoute && dist < nextRoute + ROUTE_CHOICE_METRES;
   const tourZone = tour && tour.stage !== 'tour' ? ZONES.findIndex(z => z.id === tour.stage) : -1;
   const zoneOf = (d: number) => (tourZone >= 0 ? { index: tourZone, zone: ZONES[tourZone]!, n: 1 } : zoneAt(d));
   const itemRandom = seededRandom(seed ^ 0x165667b1), gateRandom = seededRandom(seed ^ 0xd3a2646c);
@@ -373,6 +383,7 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
   function spawn() {
     const zone = zoneOf(dist).zone;
     let id = weighted(zone.patterns, random());
+    if (dist < maintenanceEnd && id === 'single') id = 'double';
     if (openingComboPending && dist >= 200) {
       id = 'jumpslide';
       openingComboPending = false;
@@ -419,7 +430,7 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
         if (powerAt === at) powerAt = (powerAt + 1) % trail.length;
       }
     } else if (trail.length >= 3 && dist - lastPower >= POWER_GAP && pa < 0.5) {
-      const ok = (k: PowerType) => k === 'toolbox' || (k === 'broom' && magnet <= 0) || (k === 'estop' && dist > 600 && slow <= 0) ||
+      const ok = (k: PowerType) => k === 'toolbox' || (k === 'broom' && magnet <= 0) || (k === 'estop' && !opts.daily && dist > 600 && slow <= 0) ||
         (k === 'lift' && dist > 400 && lift <= 0) || (k === 'firstaid' && hearts < 1 && dist > 800);
       power = weighted({ toolbox: 30, broom: 22, estop: 18, lift: 12, firstaid: 10 } as Record<PowerType, number>, pb, ok);
       powerAt = Math.floor(pc * trail.length);
@@ -446,9 +457,13 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
       else objs.push({ k: 'coin', l: c.l, z: c.z });
     });
     // a loot box floats halfway between two coins in the middle of the trail, so it adds to the run and takes nothing away
-    if (lootArmed && trail.length >= 3) {
+    if ((lootArmed || maintenanceLoot) && trail.length >= 3) {
       const a = trail[trail.length >> 1]!, b = trail[(trail.length >> 1) - 1]!;
-      if (a.l === b.l) { objs.push({ k: 'loot', l: a.l, z: (a.z + b.z) / 2 }); lootArmed = false; }
+      if (a.l === b.l) {
+        objs.push({ k: 'loot', l: a.l, z: (a.z + b.z) / 2 });
+        if (maintenanceLoot) maintenanceLoot = false;
+        else lootArmed = false;
+      }
     }
     openingPending = false;
     // a question card fills all three lanes just past the pattern: nobody misses a question
@@ -621,7 +636,7 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
     const q = pendingBonus!;
     if (index != null && index === q.correct) {
       earn('extra', q.reward * mult());
-      if (rules >= 2) { sprint = BONUS_SPRINT_SECONDS; inv = Math.max(inv, BONUS_SPRINT_SECONDS + BONUS_INV_SECONDS); }
+      if (rules >= 2) { sprint = opts.daily ? 0 : BONUS_SPRINT_SECONDS; inv = Math.max(inv, BONUS_SPRINT_SECONDS + BONUS_INV_SECONDS); }
       say(rules >= 2 ? `ตอบถูก! +${q.reward} คะแนน พุ่ง! 🚀 · Bonus +${q.reward}` : `ตอบถูก! +${q.reward} คะแนน · Bonus +${q.reward}`, 1.8);
       beep(1200, 0.16, 'triangle'); beep(1600, 0.18, 'triangle');
     } else {
@@ -676,6 +691,8 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
     } else if (sprint > 0) dz *= SPRINT_FACTOR;   // a right bonus answer
     sprint = Math.max(0, sprint - dt);
     dist += dz;
+    if (routesEnabled && dist >= nextRoute + ROUTE_CHOICE_METRES) nextRoute += ROUTE_INTERVAL;
+    if (maintenanceLoot && dist >= maintenanceEnd) maintenanceLoot = false;
     slow = Math.max(0, slow - dt); magnet = Math.max(0, magnet - dt); leftT += dt;
     if (comboT > 0 && (comboT -= dt) <= 0) combo = 0;
     if (dbl > 0) { dbl -= dt; dblAcc += dz; while (dblAcc >= METRES_PER_POINT) { earn('extra', 1); dblAcc -= METRES_PER_POINT; } }
@@ -703,7 +720,7 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
       if (o.k === 'coin') { o.gone = true; coins++; earn('coin', COIN_SCORE * m); beep(1180, 0.04, 'triangle', 0.05); emit({ type: 'coin' }); continue; }
       if (o.k === 'ppe') {
         o.gone = true; got.add(o.p); if (!tour) earn('ppe', PPE_SCORE * m); beep(880, 0.07, 'triangle'); emit({ type: 'pickup' });
-        if (got.size === 5) { got.clear(); shield = 8; say('FULL PPE! โล่กันชน 1 ครั้ง', 2); beep(1320, 0.2, 'triangle'); }
+        if (got.size === 5) { got.clear(); shield = 8; emit({ type: 'ppe-set' }); say('FULL PPE! โล่กันชน 1 ครั้ง', 2); beep(1320, 0.2, 'triangle'); }
         continue;
       }
       if (o.k === 'power') { o.gone = true; takePower(o.t); continue; }
@@ -738,7 +755,7 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
     objs = objs.filter(o => o.z > -3 && !(o.gone && isItem(o)));
     if (!tour && !opts.movementOnly && dist >= nextSur) { nextSur += 1500; surprise(); }
     if (!tour && !opts.movementOnly && dist >= nextBonusCheck) { nextBonusCheck += BONUS_GAP; if (bonusRandom() < BONUS_CHANCE) bonusArmed = true; }
-    if (!tour && !opts.movementOnly && dist >= nextLootCheck) { nextLootCheck += LOOT_GAP; if (lootRandom() < LOOT_CHANCE) lootArmed = true; }
+    if (!tour && !opts.daily && !opts.movementOnly && dist >= nextLootCheck) { nextLootCheck += LOOT_GAP; if (lootRandom() < LOOT_CHANCE) lootArmed = true; }
   }
 
   const isFinished = () => tour ? tick >= tour.durationTicks : !!hitKind;
@@ -749,6 +766,15 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
     get finished() { return isFinished(); },
     input(action) {
       if (isFinished() || pendingBonus) return false;
+      if (action === 'route-standard' || action === 'route-maintenance') {
+        if (!routeOpen()) return false;
+        nextRoute += ROUTE_INTERVAL;
+        if (action === 'route-maintenance') {
+          maintenanceEnd = dist + MAINTENANCE_METRES;
+          maintenanceLoot = true;
+        }
+        return true;
+      }
       if (action === 'audit') {
         if (!tour || gate) return false;
         startGate(true);
@@ -795,6 +821,7 @@ export function createRun(seed: number, beep: Beep = () => {}, emit: Emit = () =
     view: () => ({
       dist, lane, px, py, vy, slide, objs, got, shield, inv, revives, coins, bonus, earned, toast, toastT, flash, sur, dbl, hitKind,
       zone: zoneOf(dist).index, zoneN: zoneOf(dist).n, stageZone: tourZone, combo, mult: mult(), comboT, slow, magnet, lift, hearts, pendingBonus,
+      route: pendingBonus ? null : routeOpen() ? 'choice' : dist < maintenanceEnd ? 'maintenance' : null,
       tour: tour && {
         ticksLeft: Math.max(0, tour.durationTicks - tick), gate,
         sprint, think, stun, loto, buddy, correct: correctN, wrong: wrongN, crashes,
@@ -811,10 +838,14 @@ export function replayTour(seed: number, tour: TourOptions, inputs: unknown): { 
 }
 
 /** Re-plays a submitted run: its score, how far it got (whole metres) and how many loot boxes were picked up; null if the replay is malformed. */
-export function replayRun(seed: number, ticks: unknown, inputs: unknown, rules: Rules = RULES): { score: number; dist: number; loot: number } | null {
-  let loot = 0;
-  const game = createRun(seed, undefined, e => { if (e.type === 'loot') loot++; }, { rules });
-  return replayInto(game, ticks, inputs) ? { score: game.score(), dist: Math.floor(game.view().dist), loot } : null;
+export function replayRun(seed: number, ticks: unknown, inputs: unknown, rules: Rules = RULES, daily = false) {
+  let loot = 0, ppeSets = 0, nearMisses = 0;
+  const game = createRun(seed, undefined, e => {
+    if (e.type === 'loot') loot++;
+    else if (e.type === 'ppe-set') ppeSets++;
+    else if (e.type === 'near') nearMisses++;
+  }, { rules, daily });
+  return replayInto(game, ticks, inputs) ? { score: game.score(), dist: Math.floor(game.view().dist), loot, missions: { ppeSets, nearMisses } } : null;
 }
 
 /** Re-plays a submitted run. Returns the score, or null if the replay is malformed. */
