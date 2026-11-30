@@ -21,6 +21,8 @@ export interface Pose2D {
   /** cape tails: how far each tip hangs lower (+) or flies higher (−), and the middle hem */ cape: { tipL: number; tipR: number; mid: number; spread: number };
   /** how much of the squash/stretch the head ignores (0 = squashed with the body, 1 = keeps its round shape) */
   headKeep?: number;
+  /** how far the hips lower, and how far the boots step out to brace */
+  crouch?: { depth: number; stance: number };
   /** effects in world coordinates: dust puffs (behind, or in front when `front`) and speed lines (0..1 opacity) */
   fx?: { dust?: Puff[]; lines?: number };
 }
@@ -37,9 +39,26 @@ function foot(c: Ctx, side: number, f: Foot, pal: Palette) {
   c.save();
   if (f.tilt) { c.translate(x, -.2); c.rotate(side < 0 ? f.tilt : -f.tilt); c.translate(-x, .2); }          // swing the leg out from the hip
   rr(c, x - .059, -.25 - f.lift, .118, .20, .06, pal.sleeve);
-  rr(c, x - .073, -.115 - f.lift, .146, .11, .05, pal.shoeD);
-  rr(c, x - .060, -.115 - f.lift, .12, .072, .035, pal.shoeL);
+  shoe(c, x, f.lift, pal);
   c.restore();
+}
+
+function shoe(c: Ctx, x: number, lift: number, pal: Palette) {
+  rr(c, x - .073, -.115 - lift, .146, .11, .05, pal.shoeD);
+  rr(c, x - .060, -.115 - lift, .12, .072, .035, pal.shoeL);
+}
+
+function bentLeg(c: Ctx, side: number, p: Pose2D, depth: number, stance: number, pal: Palette) {
+  const ankle = side * (.105 + .079 * stance);
+  const hipY = -.26 * p.sy - p.dy;
+  c.lineCap = c.lineJoin = 'round';
+  c.beginPath();
+  c.moveTo(side * .105, hipY);
+  c.lineTo(side * (.105 + .14 * depth), -.15 - .013 * depth);
+  c.lineTo(ankle, -.082);
+  c.strokeStyle = pal.edge; c.lineWidth = .119; c.stroke();
+  c.strokeStyle = pal.sleeve; c.lineWidth = .101; c.stroke();
+  shoe(c, ankle, 0, pal);
 }
 
 function arm(c: Ctx, side: number, hand: Pt, pal: Palette) {
@@ -68,13 +87,18 @@ export function drawPuppet(c: Ctx, p: Pose2D, look: Look = DEFAULT_LOOK, t = 0) 
   for (const d of p.fx?.dust ?? []) if (!d.front) puff(c, d);
   if (p.fx?.lines) speedLines(c, p.fx.lines);
   c.save();
+  if (p.crouch) {
+    for (const side of [-1, 1]) bentLeg(c, side, p, p.crouch.depth, p.crouch.stance, pal);
+  }
+  c.translate(0, p.crouch ? -p.dy : 0);
   c.rotate(p.rot);
   c.scale(p.sx, p.sy);
-  c.translate(0, -p.dy);
 
-  // legs stay planted on the ground unless lifted; the body floats above them
-  c.save(); c.translate(0, p.dy); foot(c, -1, p.footL, pal); foot(c, 1, p.footR, pal); c.restore();
-  rr(c, -.16, -.49, .32, .32, .13, pal.body);
+  if (!p.crouch) {
+    foot(c, -1, p.footL, pal); foot(c, 1, p.footR, pal);
+    c.translate(0, -p.dy);
+  }
+  rr(c, -.16, -.49, .32, .32 - .05 * (p.crouch?.depth ?? 0), .13, pal.body);
   arm(c, -1, p.handL, pal); arm(c, 1, p.handR, pal);
 
   look.figure?.arm?.(c, -1, p.handL.x, p.handL.y);
@@ -93,7 +117,7 @@ export function drawPuppet(c: Ctx, p: Pose2D, look: Look = DEFAULT_LOOK, t = 0) 
     c.quadraticCurveTo(.04, -.26, -.03, -.23 + k.mid * .6);
     c.quadraticCurveTo(-.13, -.28, -.21 - k.spread * .8, -.25 + k.tipL); c.closePath(); c.fill();
   }
-  look.figure?.back?.(c, t);
+  look.figure?.back?.(c, t, p.crouch?.depth);
 
   // head, pivoting at the neck
   c.save(); c.translate(p.head.dx, -p.head.dy); c.translate(0, -.47); c.rotate(p.head.rot);

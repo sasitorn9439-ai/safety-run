@@ -118,10 +118,12 @@ describe('flat set', () => {
     const slide = slideAnim('side');
     for (let i = 0; i < slide.frames; i++) expect('side' in slide.pose(i)).toBe(i >= 2 && i <= 11);
   });
-  it('the game and the exported sheets default to the Tuck ball crouch', () => {
+  it('defaults to a rear-facing crouch that lowers the body and keeps the shape of the head', () => {
     expect(DEFAULT_SLIDE).toBe('c2');
     const slide = FLAT.find(a => a.name === 'slide')!;
-    expect(slide.note).toMatch(/^Tuck ball/);
+    const hold = slide.pose(4);
+    expect(hold).toMatchObject({ headKeep: 1, crouch: { depth: 1, stance: 1 } });
+    expect('dy' in hold && hold.dy).toBeLessThan(0);
     for (let i = 0; i < slide.frames; i++) expect('side' in slide.pose(i)).toBe(false);          // seen from behind the whole time
   });
 });

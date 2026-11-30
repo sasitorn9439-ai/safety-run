@@ -1,5 +1,6 @@
 import type { GameObject, SimEvent } from '../../shared/sim.js';
 import type { Look } from '../cosmetics/types.js';
+import type { MascotStyle } from './pixel-mascot.js';
 
 /** Everything a renderer needs to know about the world at one instant. */
 export interface SceneState {
@@ -29,7 +30,7 @@ export interface Frame {
 export interface GameRenderer {
   readonly kind: 'pixi' | 'canvas';
   /** which mascot art is being drawn */
-  readonly mascot: 'flat' | 'smooth' | 'pixel' | 'vector';
+  readonly mascot: MascotStyle | 'vector';
   /** Call when the canvas CSS size changes. */
   resize(): void;
   /** Rebuild sprites, e.g. once the web font has loaded and sprite text can be drawn properly. */

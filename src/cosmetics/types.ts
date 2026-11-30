@@ -45,7 +45,7 @@ export interface Figure {
   fit?: { shoulder: number; slide: number; size: number };
   /** a picture used as the avatar (head and shoulders, transparent background) instead of drawing the front view in code */
   portrait?: import('./portrait.js').Portrait;
-  capeless?: true; arm?(c: Ctx, side: number, x: number, y: number): void; head?(c: Ctx, t: number): void; back?(c: Ctx, t: number): void; front?: FrontFigure; /** a round, egg-shaped head instead of the onigiri */ egg?: true }
+  capeless?: true; arm?(c: Ctx, side: number, x: number, y: number): void; head?(c: Ctx, t: number): void; back?(c: Ctx, t: number, crouch?: number): void; front?: FrontFigure; /** a round, egg-shaped head instead of the onigiri */ egg?: true }
 /** a custom skin's head seen from the front (avatars only; the game shows the back) */
 export interface FrontFigure {
   /** behind the head (spikes, ears, a mane) */

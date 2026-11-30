@@ -59,9 +59,31 @@ async function main() {
       const diff = canvas(2000, 577), diffCtx = diff.getContext('2d');
       const difference = diffCtx.createImageData(2000, 577);
       const stats = [];
+      const crouch = [];
       for (const [r, [animation, row]] of Object.entries(frames).entries()) {
         if (row.length !== [12, 16, 16, 14][r]) throw new Error(animation + ' frame count');
         const top = Math.floor(r * 144.25), bottom = Math.floor((r + 1) * 144.25);
+        if (animation === 'slide') {
+          // The source's prone slide is replaced by a crouch. Check the stance at the same baseline.
+          row.forEach((_, i) => {
+            let head = bottom, left = 0, right = 0;
+            for (let y = top; y < bottom; y++) {
+              for (let x = 0; x < 125; x++) {
+                if (va[(y * 2000 + i * 125 + x) * 4 + 3] < 128) continue;
+                head = Math.min(head, y);
+                if (y < top + 131 || y > top + 137) continue;
+                if (x < 62) left++;
+                else right++;
+              }
+            }
+            if (!left || !right) throw new Error(`Unplanted foot in slide frame ${i}`);
+            crouch.push(head);
+          });
+          if (crouch[4] - crouch[0] < 25 || crouch[13] !== crouch[0]) {
+            throw new Error('Boss crouch should lower and recover');
+          }
+          continue;
+        }
         const metrics = row.map((_, i) => {
           let alpha = 0, error = 0, pixels = 0, outliers = 0;
           for (let y = top; y < bottom; y++) {
@@ -102,6 +124,7 @@ async function main() {
           perFrame: metrics.map(({ mae }) => mae),
         };
       });
+      summary.push({ animation: 'slide', frames: crouch.length, headDrop: crouch[4] - crouch[0] });
       return {
         images: Object.fromEntries(Object.entries({
           'boss-sheet-vector.png': native,
