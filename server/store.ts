@@ -1,7 +1,7 @@
 import type { SeasonWindow } from '../shared/seasons.js';
 import type { MissionProgress } from '../shared/missions.js';
 
-export interface RunRow { tokenHash: string; score: number | null; seed: number | null; secs: number }
+export interface RunRow { tokenHash: string; score: number | null; seed: number | null; secs: number; courseDay: string | null }
 export interface Usage { used: number; best: number | null }
 /** `look`: what the player wears (cosmetic slot → item id), which dresses their avatar */
 export interface BoardEntry { empId: string; avatar: number | null; score: number; look: Record<string, string> }
@@ -35,14 +35,15 @@ export interface Store {
   avatarOf(id: string): Promise<number>;
   /** whether this employee id has played (or been given an avatar) before */
   known(id: string): Promise<boolean>;
-  usage(id: string): Promise<Usage>;
+  usage(id: string, courseDay?: string): Promise<Usage>;
+  nextRunNo(id: string): Promise<number>;
   /** claims run number `runNo` for the employee; null if another device got it first */
-  createRun(r: { id: string; runNo: number; name: string; tokenHash: string; ua: string; seed: number }): Promise<number | null>;
+  createRun(r: { id: string; runNo: number; name: string; tokenHash: string; ua: string; seed: number; courseDay?: string }): Promise<number | null>;
   getRun(runId: string, id: string): Promise<RunRow | null>;
   /** stores the verified result once (score, play time, metres run, loot boxes picked up); null if the run was already finished */
   finishRun(runId: string, r: FinishedRun): Promise<number | null>;
   runScore(runId: string): Promise<number | null | undefined>;
-  leaderboard(id: string, season: SeasonWindow | null): Promise<{ top: BoardEntry[]; total: number; rank: number; best: number | null }>;
+  leaderboard(id: string, season: SeasonWindow | null, courseDay?: string): Promise<{ top: BoardEntry[]; total: number; rank: number; best: number | null }>;
   lastSettledSeason(): Promise<Date | null>;
   /** Records the closed season and grants its prizes atomically, including when the season had no players. */
   settleSeason(season: SeasonWindow): Promise<void>;
