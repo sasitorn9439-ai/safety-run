@@ -17,6 +17,14 @@ const PAD = 56;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const blend = (a: number, b: number, t: number) => a + (b - a) * t;
 
+const FIRST_VARIANT_ARMS = [
+  { pivot: [440, 753], direction: 1, silhouette: [[313, 731], [454, 731], [455, 750], [420, 819], [392, 892], [313, 898]] },
+  { pivot: [808, 754], direction: -1, silhouette: [[796, 731], [905, 731], [908, 880], [846, 879], [819, 814], [793, 750]] },
+] as const;
+
+// Ease both forearms up at takeoff, hold a little lift at the apex, then lower on the way down.
+const JUMP_ARM_LIFT = [0, 0, .16, .36, .60, .79, .94, 1, .93, .74, .48, .24, .09, 0, 0, 0];
+
 function canvas(w: number, h: number) {
   const el = document.createElement('canvas');
   el.width = w;
@@ -50,20 +58,46 @@ export async function loadTexturedMascot(variant: MascotVariant) {
   const sourceCtx = source.getContext('2d')!;
   sourceCtx.imageSmoothingQuality = 'high';
   sourceCtx.drawImage(image, left, top, right - left, bottom - top, 0, 0, source.width, source.height);
+  const drawPath = (c: CanvasRenderingContext2D, points: readonly (readonly [number, number])[]) => {
+    c.beginPath();
+    c.moveTo(points[0][0], points[0][1]);
+    for (const [x, y] of points.slice(1)) c.lineTo(x, y);
+    c.closePath();
+  };
+  const sourceTransform = (c: CanvasRenderingContext2D) => {
+    c.scale(source.width / (right - left), source.height / (bottom - top));
+    c.translate(-left, -top);
+  };
   let torso: HTMLCanvasElement | null = null;
+  let jumpBody: HTMLCanvasElement | null = null;
+  const arms: { sprite: HTMLCanvasElement; x: number; y: number; direction: number }[] = [];
   if (variant === '1') {
     torso = canvas(source.width, source.height);
     const torsoCtx = torso.getContext('2d')!;
-    torsoCtx.scale(source.width / (right - left), source.height / (bottom - top));
-    torsoCtx.translate(-left, -top);
+    sourceTransform(torsoCtx);
     // Keep the cape and hips from the reference. The legs below this edge are drawn as separate joints.
-    torsoCtx.beginPath();
-    torsoCtx.moveTo(0, 0);
-    for (const [x, y] of [[1254, 0], [1254, 982], [776, 982], [737, 968], [694, 974], [658, 995],
-      [618, 1001], [585, 991], [558, 976], [508, 960], [450, 973], [0, 982]]) torsoCtx.lineTo(x, y);
-    torsoCtx.closePath();
+    drawPath(torsoCtx, [[0, 0], [1254, 0], [1254, 982], [776, 982], [737, 968], [694, 974], [658, 995],
+      [618, 1001], [585, 991], [558, 976], [508, 960], [450, 973], [0, 982]]);
     torsoCtx.clip();
     torsoCtx.drawImage(image, 0, 0);
+
+    jumpBody = canvas(source.width, source.height);
+    const bodyCtx = jumpBody.getContext('2d')!;
+    bodyCtx.drawImage(source, 0, 0);
+    sourceTransform(bodyCtx);
+    bodyCtx.globalCompositeOperation = 'destination-out';
+    for (const arm of FIRST_VARIANT_ARMS) {
+      const sprite = canvas(source.width, source.height);
+      const armCtx = sprite.getContext('2d')!;
+      sourceTransform(armCtx);
+      drawPath(armCtx, arm.silhouette);
+      armCtx.clip();
+      armCtx.drawImage(image, 0, 0);
+      drawPath(bodyCtx, arm.silhouette);
+      bodyCtx.fill();
+      arms.push({ sprite, x: (arm.pivot[0] - center) * height / (bottom - top),
+        y: (arm.pivot[1] - bottom) * height / (bottom - top), direction: arm.direction });
+    }
   }
   const warped = canvas(source.width, source.height + 2 * PAD);
   const warp = warped.getContext('2d')!;
@@ -76,9 +110,10 @@ export async function loadTexturedMascot(variant: MascotVariant) {
     (bootL - heelHeight) / h, (bootR - heelHeight) / h, bootL / h, bootR / h]
     .map(r => Math.min(h, Math.round(r * h))))].sort((a, b) => a - b);
 
-  return (ctx: CanvasRenderingContext2D, pose: Pose2D, stride?: number) => {
-    const runningTorso = stride == null ? null : torso;
-    const texture = runningTorso ?? source;
+  return (ctx: CanvasRenderingContext2D, pose: Pose2D, animation: string, frame: number) => {
+    const runningTorso = animation === 'run' ? torso : null;
+    const armLift = jumpBody && animation === 'jump' ? JUMP_ARM_LIFT[frame] : 0;
+    const texture = (armLift ? jumpBody : runningTorso) ?? source;
     warp.clearRect(0, 0, warped.width, warped.height);
     // Warp narrow vertical strips of the original texture. Shared boundaries keep its coloured facets intact.
     for (let x = 0; x < source.width; x += 3) {
@@ -97,7 +132,7 @@ export async function loadTexturedMascot(variant: MascotVariant) {
         const hem = Math.max(0, 1 - Math.abs(depth - .79) / .17);
         const foot = clamp((y1 - h * .74) / Math.max(boot - heelHeight - h * .74, 1));
         const body = hem * blend(pose.cape.mid, cape, shoulder) * UNIT * .35
-          + sleeve * Math.max(-.08, Math.min(.06, hand + .286)) * UNIT * .35;
+          + (armLift ? 0 : sleeve * Math.max(-.08, Math.min(.06, hand + .286)) * UNIT * .35);
         const end = Math.max(start + 1, PAD + Math.round(y1 + body + foot * footOffset));
         warp.drawImage(texture, x, y0, width, y1 - y0, x, start, width, end - start);
         start = end;
@@ -108,8 +143,17 @@ export async function loadTexturedMascot(variant: MascotVariant) {
     ctx.save();
     ctx.rotate(pose.rot);
     ctx.scale(pose.sx, pose.sy);
-    if (runningTorso && stride != null) drawRunStride(ctx, stride, pose);
+    if (runningTorso) drawRunStride(ctx, frame, pose);
     ctx.translate(0, -pose.dy);
+    if (armLift) {
+      for (const { sprite, x, y, direction } of arms) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(direction * armLift * .68);
+        ctx.drawImage(sprite, -origin / UNIT - x, -h / UNIT - y, sprite.width / UNIT, sprite.height / UNIT);
+        ctx.restore();
+      }
+    }
     ctx.drawImage(warped, -origin / UNIT, -(h + PAD) / UNIT, warped.width / UNIT, warped.height / UNIT);
     ctx.restore();
     for (const dust of pose.fx?.dust ?? []) if (dust.front) puff(ctx, dust);
