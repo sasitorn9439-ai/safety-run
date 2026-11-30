@@ -22,8 +22,8 @@ const blink = (t: number, on: string, off: string) => (Math.sin(t * TAU * 2) > 0
 
 const dino: Figure = {
   head(c) { for (const y of [-.8, -.7, -.6]) spike(c, y, .05, '#ffb300'); },
-  back(c, t) {
-    c.save(); c.translate(0, -.22); c.rotate(Math.sin(t * TAU) * .25);          // the tail wags with the stride
+  back(c, t, crouch = 0) {
+    c.save(); c.translate(0, -.22 - .10 * crouch); c.rotate(Math.sin(t * TAU) * .25 - crouch);
     c.fillStyle = '#3d7d2c'; c.beginPath(); c.moveTo(-.14, -.02); c.quadraticCurveTo(-.06, .22, .3, .24); c.quadraticCurveTo(.08, .1, .14, -.02); c.closePath(); c.fill();
     c.fillStyle = '#6fbf57'; c.beginPath(); c.moveTo(-.1, 0); c.quadraticCurveTo(-.03, .18, .25, .21); c.quadraticCurveTo(.06, .08, .1, 0); c.closePath(); c.fill();
     for (const [x, y] of [[-.02, .06], [.07, .13], [.16, .18]] as const) tri(c, [[x - .03, y + .03], [x + .02, y - .04], [x + .05, y + .03]], '#ffb300');
@@ -62,17 +62,21 @@ const ninja: Figure = {
 };
 const bear: Figure = {
   head(c) { for (const s of [-1, 1]) { ell(c, s * .2, -.79, .085, .08, '#8d6e63'); ell(c, s * .2, -.79, .045, .042, '#6d4c41'); } },
-  back(c) { ell(c, 0, -.2, .065, .06, '#d7ccc8'); ell(c, -.02, -.215, .025, .02, '#ffffff'); },
+  back(c, _t, crouch = 0) {
+    ell(c, 0, -.2 - .067 * crouch, .065, .06, '#d7ccc8');
+    ell(c, -.02, -.215 - .067 * crouch, .025, .02, '#ffffff');
+  },
 };
 const bee: Figure = {
   head(c) {
     c.strokeStyle = '#212121'; c.lineWidth = .02; c.lineCap = 'round';
     for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * .08, -.83); c.quadraticCurveTo(s * .12, -.95, s * .2, -1.0); c.stroke(); ell(c, s * .2, -1.0, .03, .03, '#212121'); }
   },
-  back(c, t) {
+  back(c, t, crouch = 0) {
     rr(c, -.2, -.4, .4, .05, .02, '#ffd54f');
     rr(c, -.22, -.31, .44, .05, .02, '#ffd54f');
-    tri(c, [[-.035, -.2], [.035, -.2], [0, -.12]], '#212121');
+    const stinger = -.08 * crouch;
+    tri(c, [[-.035, -.2 + stinger], [.035, -.2 + stinger], [0, -.12 + stinger]], '#212121');
     const f = .75 + .25 * Math.sin(t * TAU * 4);                                // wings buzz
     for (const s of [-1, 1]) {
       c.save(); c.globalAlpha *= .85; c.strokeStyle = '#90a4ae'; c.lineWidth = .012; c.fillStyle = 'rgba(232,247,255,.9)';
@@ -89,8 +93,8 @@ const fox: Figure = {
       tri(c, [[s * .2, -.9], [s * .24, -1.0], [s * .26, -.88]], '#3e2723');           // dark ear tips
     }
   },
-  back(c, t) {                                                                      // a big brush of a tail, white at the tip
-    c.save(); c.translate(0, -.22); c.rotate(Math.sin(t * TAU) * .3);
+  back(c, t, crouch = 0) {                                                          // a big brush of a tail, white at the tip
+    c.save(); c.translate(0, -.22 - .065 * crouch); c.rotate(Math.sin(t * TAU) * .3 - crouch * 1.25);
     ell(c, .08, .12, .12, .2, '#ef6c00', -.6); ell(c, .17, .26, .07, .08, '#ffffff', -.6);
     c.restore();
   },
@@ -100,8 +104,8 @@ const penguin: Figure = {
     ell(c, -.08, -.74, .07, .03, 'rgba(255,255,255,.18)', -.5);                    // a glossy highlight
     for (const s of [-1, 1]) ell(c, s * .22, -.55, .05, .07, '#ffffff', s * .3);   // white cheeks showing past the sides
   },
-  back(c, t) {
-    tri(c, [[-.07, -.2], [.07, -.2], [0, -.11 + Math.sin(t * TAU * 2) * .02]], '#1c1f26');   // a stubby tail that waggles
+  back(c, t, crouch = 0) {
+    tri(c, [[-.07, -.2], [.07, -.2], [0, -.11 - .08 * crouch + Math.sin(t * TAU * 2) * .02]], '#1c1f26');
     ell(c, -.08, -.42, .06, .03, 'rgba(255,255,255,.14)', -.4);
   },
 };
@@ -122,8 +126,8 @@ const unicorn: Figure = {
     tri(c, [[-.04, -.84], [0, -1.04], [.04, -.84]], '#ffd54f');                    // the horn's tip, above the head
     RAINBOW.forEach((col, i) => ell(c, Math.sin(t * TAU + i) * .02, -.82 + i * .07, .07, .045, col));   // the mane
   },
-  back(c, t) {
-    c.save(); c.translate(0, -.22); c.rotate(Math.sin(t * TAU) * .2);
+  back(c, t, crouch = 0) {
+    c.save(); c.translate(0, -.22 - .095 * crouch); c.rotate(Math.sin(t * TAU) * .2 - crouch * 1.5);
     RAINBOW.forEach((col, i) => ell(c, (i - 2.5) * .025, .1, .03, .13, col, (i - 2.5) * .12));
     c.restore();
   },
@@ -133,7 +137,7 @@ const dragon: Figure = {
     c.strokeStyle = '#ffcc80'; c.lineWidth = .04; c.lineCap = 'round';
     for (const s of [-1, 1]) { c.beginPath(); c.moveTo(s * .14, -.8); c.quadraticCurveTo(s * .2, -.95, s * .3, -.98); c.stroke(); }
   },
-  back(c, t) {
+  back(c, t, crouch = 0) {
     const f = .8 + .2 * Math.sin(t * TAU * 2);                                      // bat wings, flapping
     for (const s of [-1, 1]) {
       c.save(); c.translate(s * .12, -.44); c.scale(s * f, 1);
@@ -141,7 +145,7 @@ const dragon: Figure = {
       c.moveTo(0, 0); c.lineTo(.32, -.18); c.lineTo(.3, .02); c.lineTo(.22, -.02); c.lineTo(.18, .08); c.lineTo(.1, .04); c.closePath(); c.fill();
       c.restore();
     }
-    c.save(); c.translate(0, -.22); c.rotate(Math.sin(t * TAU) * .25);
+    c.save(); c.translate(0, -.22 - .075 * crouch); c.rotate(Math.sin(t * TAU) * .25 - crouch * .9);
     c.fillStyle = '#c62828'; c.beginPath(); c.moveTo(-.08, 0); c.quadraticCurveTo(0, .16, .2, .18); c.quadraticCurveTo(.05, .06, .08, 0); c.closePath(); c.fill();
     c.fillStyle = '#ff9100'; c.beginPath(); c.moveTo(.2, .18); c.quadraticCurveTo(.28, .1, .3, .2); c.quadraticCurveTo(.28, .28, .2, .18); c.fill();   // flame at the tip
     c.restore();
@@ -279,7 +283,7 @@ export const SPECIAL_SKINS: readonly Skin[] = [{
     detail: 'สกินพิเศษ ไม่มีในกล่องสุ่ม ได้จากการวิ่งจนจบรอบเท่านั้น · A special skin: not in loot boxes, only won by finishing runs',
   },
   figure: {
-    fit: { shoulder: .74, slide: .3, size: 1.25 },
+    fit: { shoulder: .74, slide: .49, size: 1.25 },
     portrait: portraitImage(new URL('../../assets/skins/boss-avatar.png', import.meta.url).href),
     vector: vectorSkin(async () => (await import('../render/boss-vector.js')).loadBossFrames()),
   },

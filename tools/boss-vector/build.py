@@ -9,7 +9,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy.ndimage import distance_transform_edt
 from skimage.measure import find_contours
 
@@ -19,6 +19,35 @@ COUNTS = (12, 16, 16, 14)
 SAMPLE_SCALE = 3
 PATH_SCALE = 8
 ALPHA_LEVELS = (20, 61, 112, 161, 209, 239)
+
+# The original crouch row lies prone. Use the standing art for a bent-knee pose.
+CROUCH_FRAMES = (0, 1, 2, 3, 4, 4, 4, 4, 4, 4, 3, 2, 1, 0)
+
+
+def crouch_poses(standing):
+    standing = Image.fromarray(standing)
+    upper = standing.copy()
+    ImageDraw.Draw(upper).polygon([(45, 85), (79, 85), (81, 98), (99, 120),
+                                  (99, 143), (26, 143), (26, 120), (44, 99)],
+                                 fill=(0, 0, 0, 0))
+    shoes = [standing.crop((34, 121, 57, 141)), standing.crop((69, 121, 92, 141))]
+
+    for depth, stance in ((.12, .30), (.39, .83), (.75, 1), (1, 1)):
+        lower = round(29 * depth)
+        frame = Image.new('RGBA', standing.size)
+        draw = ImageDraw.Draw(frame)
+        # The knees move out and back toward the camera while both shoe soles stay level.
+        for side, boot, center in zip((-1, 1), shoes, (46, 80)):
+            ankle = center + round(side * 6 * stance)
+            hip = (62 + side * 9, 84 + lower)
+            knee = (center + round(side * 14 * depth), 105 + round(3 * depth))
+            leg = [hip, knee, (ankle, 126)]
+            draw.line(leg, fill='#1b1e24', width=17, joint='curve')
+            draw.ellipse((knee[0] - 8, knee[1] - 8, knee[0] + 8, knee[1] + 8), fill='#25272e')
+            draw.line([(x - 2, y - 1) for x, y in leg], fill='#292c33', width=9, joint='curve')
+            frame.alpha_composite(boot, (ankle - 12 + (side == 1), 121))
+        frame.alpha_composite(upper, (0, lower))
+        yield np.array(frame)
 
 
 def register(base, frame, motion):
@@ -139,20 +168,25 @@ def main():
     if source.shape != (577, 2000, 4):
         raise ValueError('Expected the original 2000 × 577 four-row sprite sheet')
     poses, placements = [], []
+    standing = source[:int(CELL_HEIGHT), :CELL_WIDTH]
     for row, count in enumerate(COUNTS):
         top, bottom = int(row * CELL_HEIGHT), int((row + 1) * CELL_HEIGHT)
+        if row == 3:
+            crouches = [0, *range(len(poses), len(poses) + 4)]
+            poses.extend(crouch_poses(standing))
+            # Cancel the decoder's fractional offset for this newly drawn row.
+            placements.append([(crouches[i], 0, row * CELL_HEIGHT - top, 0) for i in CROUCH_FRAMES])
+            continue
         frames = [source[top:bottom, i*CELL_WIDTH:(i+1)*CELL_WIDTH] for i in range(count)]
-        # Run uses eight poses with alternating vertical offsets. The other rows reuse one
-        # pose with the original bob or rotation. Keep a separate placement for every frame.
+        # Run uses eight poses with alternating vertical offsets. Idle and jump reuse one.
         group_size = 2 if row == 1 else count
         row_placements = []
         for start in range(0, count, group_size):
             base, index = frames[start], len(poses)
             poses.append(base)
             row_placements.append((index, 0, 0, 0))
-            mode = cv2.MOTION_EUCLIDEAN if row == 3 else cv2.MOTION_TRANSLATION
             for frame in frames[start + 1:start + group_size]:
-                row_placements.append((index, *register(base, frame, mode)))
+                row_placements.append((index, *register(base, frame, cv2.MOTION_TRANSLATION)))
         placements.append(row_placements)
     packed = encode(poses, placements)
     args.output.write_bytes(packed)

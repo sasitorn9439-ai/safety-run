@@ -21,7 +21,7 @@ const variant = lowPoly ? mascotVariant(params.get('variant')) : null;
 const drawTexture = variant ? await loadTexturedMascot(variant) : null;
 const output = lowPoly ? (variant ? `assets/mascot-low-poly/options/${variant}/` : 'assets/mascot-low-poly/') : 'assets/mascot-2d/';
 document.getElementById('output')!.textContent = output;
-/** which down-key animation to bake: `?slide=` side | 1..5 | c1..c5 (default: the game's default, c2 Tuck ball) */
+/** Which down-key animation to bake: `?slide=` side | 1..5 | c1..c5 (default: c2). */
 const slideId = (SLIDE_IDS.includes(params.get('slide') as SlideId) ? params.get('slide') : DEFAULT_SLIDE) as SlideId;
 const ANIMS = animsWith(lowPoly ? DEFAULT_SLIDE : slideId);
 

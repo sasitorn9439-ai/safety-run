@@ -124,18 +124,22 @@ const squat = scaffold(i => {
   return P({ sy: .94, sx: 1.03, ...kneesOut(.08, .03), handL: { x: -.25, y: -.25 }, handR: { x: .25, y: -.25 } });
 });
 
-/** c2 · Tuck ball: curls up into a round little bundle with the head sunk into the cape, and rocks gently */
-const tuck = scaffold(i => {
-  if (i === 2) return P({ sy: .84, sx: 1.0, head: { dx: 0, dy: -.045, rot: 0 }, footL: { lift: 0, dx: -.02 }, footR: { lift: 0, dx: .02 }, handL: { x: -.23, y: -.24 }, handR: { x: .23, y: -.24 }, cape: { tipL: -.03, tipR: -.03, mid: 0, spread: .02 } });
-  if (i === 3) return P({ sy: .7, sx: 1.0, head: { dx: 0, dy: -.085, rot: 0 }, footL: { lift: 0, dx: -.03 }, footR: { lift: 0, dx: .03 }, handL: { x: -.24, y: -.2 }, handR: { x: .24, y: -.2 }, cape: { tipL: -.04, tipR: -.04, mid: 0, spread: .02 } });
-  if (i <= 9) {
-    const k = i - 4, w = Math.sin(k * 1.9);
-    return P({ sy: .58 + .016 * Math.abs(w), sx: 1.0 + .012 * w, rot: .1 * w, head: { dx: .012 * w, dy: -.1, rot: -.07 * w }, footL: { lift: 0, dx: -.03 }, footR: { lift: 0, dx: .03 },
-      handL: { x: -.25, y: -.19 }, handR: { x: .25, y: -.19 }, cape: { tipL: -.04 + .015 * w, tipR: -.04 - .015 * w, mid: 0, spread: .0 } });
-  }
-  if (i === 10) return P({ sy: .8, sx: 1.0, head: { dx: 0, dy: -.04, rot: 0 }, handL: { x: -.24, y: -.22 }, handR: { x: .24, y: -.22 } });
-  return P({ sy: .93, sx: 1.01, head: { dx: 0, dy: -.015, rot: 0 }, handL: { x: -.24, y: -.25 }, handR: { x: .24, y: -.25 } });
-});
+const TUCK_DEPTH = [0, .08, .38, .76, 1, .99, .97, .96, .97, .99, .74, .40, .13, 0];
+const TUCK_STANCE = [0, .22, .78, 1, 1, 1, 1, 1, 1, 1, 1, .88, .40, 0];
+
+export const crouchMotion = (i: number) => ({ depth: TUCK_DEPTH[i], stance: TUCK_STANCE[i] });
+
+function tuck(i: number): Pose2D {
+  const crouch = crouchMotion(i), { depth } = crouch;
+  if (!depth) return P({ rot: i === 0 ? .03 : .02 });
+  return P({
+    crouch, dy: -.120 * depth, sy: 1 - .16 * depth,
+    head: { dx: 0, dy: -.122 * depth, rot: 0 }, headKeep: 1,
+    handL: { x: -.213 - .039 * depth, y: -.286 + .025 * depth },
+    handR: { x: .213 + .039 * depth, y: -.286 + .025 * depth },
+    cape: { tipL: -.065 * depth, tipR: -.062 * depth, mid: -.048 * depth, spread: 0 },
+  });
+}
 
 /** c3 · Duck waddle: stays low and waddles on tiny quick steps, rocking side to side, arms out behind like little wings, cape tail up */
 const waddle = scaffold(i => {
@@ -179,7 +183,7 @@ const frog = scaffold(i => {
 
 export const CROUCH_VARIANTS: SlideVariant[] = [
   { id: 'c1', name: 'Squat', note: 'a deep squat, knees out, hands resting on the knees, breathing while it waits', pose: squat },
-  { id: 'c2', name: 'Tuck ball', note: 'curls into a round bundle with the head sunk into the cape, rocking gently', pose: tuck },
+  { id: 'c2', name: 'Tucked crouch', note: 'bends both knees with the feet planted, tucks the head, then stands back up', pose: tuck },
   { id: 'c3', name: 'Duck waddle', note: 'stays low and waddles on tiny quick steps, rocking side to side, arms out behind like wings, cape tail up', pose: waddle },
   { id: 'c4', name: 'Cover head', note: 'ducks and throws both arms up over its head, trembling a little', pose: cover },
   { id: 'c5', name: 'Frog crouch', note: 'feet planted wide, hands down between them, head up, a little hop-bob', pose: frog },

@@ -109,7 +109,9 @@ async function loadVector(style: 'smooth' | 'pixel'): Promise<MascotSet> {
 }
 
 async function loadFlat(slide: SlideId): Promise<MascotSet> {
-  const [{ animsWith }, { drawPuppet }, { drawSideSlide }] = await Promise.all([import('./flat/anims.js'), import('./flat/puppet.js'), import('./flat/slide.js')]);
+  const [{ animsWith }, { drawPuppet }, { drawSideSlide }, { crouchMotion }] = await Promise.all([
+    import('./flat/anims.js'), import('./flat/puppet.js'), import('./flat/slide.js'), import('./flat/slides.js'),
+  ]);
   const sets = animsWith(slide);
   const by = Object.fromEntries(sets.map(a => [a.name, a])) as Record<PixelAnim, (typeof sets)[number]>;
   const counts = Object.fromEntries(ANIMS.map(a => [a, by[a].frames])) as Record<PixelAnim, number>;
@@ -122,10 +124,13 @@ async function loadFlat(slide: SlideId): Promise<MascotSet> {
       const vector = look.figure?.vector, frame = vector?.frames?.[anim][i];
       if (frame) {
         const f = frame.box, box = flatBox(look);
+        const depth = anim === 'slide' ? crouchMotion(i).depth : 0;
+        const fig = look.figure?.fit;
+        const fit = fig && { shoulder: fig.shoulder + (fig.slide - fig.shoulder) * depth, size: fig.size };
         return {
           box: [Math.min(box[0], f[0]), Math.min(box[1], f[1]), Math.max(box[2], f[2]), Math.max(box[3], f[3])],
           draw(c, u) {
-            const cy = -.45, fig = look.figure?.fit, fit = fig && { shoulder: anim === 'slide' ? fig.slide : fig.shoulder, size: fig.size };
+            const cy = -.45 + .14 * depth;
             c.save(); c.scale(u, u); look.effect?.back?.(c, t, cy, fit); c.restore();
             frame.draw(c, u);
             c.save(); c.scale(u, u); look.effect?.front?.(c, t, cy, fit); c.restore();
@@ -187,7 +192,7 @@ async function loadLowPoly(variant?: MascotVariant): Promise<MascotSet> {
   };
 }
 
-/** Loads a set on demand (each is its own chunk), so devices that don't use it never download it. `slide` picks the flat set's down-key animation (default: the Tuck ball crouch). */
+/** Loads a set on demand (each is its own chunk), so devices that don't use it never download it. `slide` picks the flat set's down-key animation. */
 export function loadMascot(style: MascotStyle = 'flat', slide: SlideId = DEFAULT_SLIDE, variant?: MascotVariant): Promise<MascotSet> {
   if (style === 'low-poly') return loadLowPoly(variant);
   return style === 'flat' ? loadFlat(slide) : loadVector(style);

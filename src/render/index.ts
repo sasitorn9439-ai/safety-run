@@ -21,7 +21,7 @@ export async function createRenderer(canvas: HTMLCanvasElement): Promise<{ rende
   let pixel: MascotSet | undefined;
   if (want !== 'vector') {
     const style: MascotStyle = want === 'pixel' || want === 'smooth' || want === 'low-poly' ? want : 'flat';
-    // ?slide= side | 1..5 (slides seen from behind) | c1..c5 (crouches) picks what the flat mascot does on the down key (default: c2, Tuck ball)
+    // ?slide= side | 1..5 (slides seen from behind) | c1..c5 (crouches) picks what the flat mascot does on the down key.
     const asked = q.get('slide') as SlideId | null;
     const slide = asked && SLIDE_IDS.includes(asked) ? asked : DEFAULT_SLIDE;
     try { pixel = await loadMascot(style, slide, mascotVariant(q.get('variant')) ?? undefined); } catch (e) { console.warn(`${style} mascot unavailable, using the original vector one:`, e); }

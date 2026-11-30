@@ -1,5 +1,6 @@
 import type { Pose2D } from '../../src/render/flat/puppet.js';
 import { puff } from '../../src/render/flat/slide.js';
+import { crouchMotion } from '../../src/render/flat/slides.js';
 import type { MascotVariant } from '../../src/render/flat/mascot-variant.js';
 import { drawCrouchLegs, drawRunStride } from './run-stride.js';
 
@@ -24,8 +25,6 @@ const FIRST_VARIANT_ARM_MASKS = [
 
 // Ease both forearms up at takeoff, hold a little lift at the apex, then lower on the way down.
 const JUMP_ARM_LIFT = [0, 0, .16, .36, .60, .79, .94, 1, .93, .74, .48, .24, .09, 0, 0, 0];
-const CROUCH_DEPTH = [0, .08, .38, .76, 1, .99, .97, .96, .97, .99, .74, .40, .13, 0];
-const CROUCH_STANCE = [0, .22, .78, 1, 1, 1, 1, 1, 1, 1, 1, .88, .40, 0];
 
 type Cut = readonly (readonly [number, number])[];
 
@@ -192,12 +191,12 @@ export async function loadTexturedMascot(variant: MascotVariant) {
 
   return (ctx: CanvasRenderingContext2D, pose: Pose2D, animation: string, frame: number) => {
     if (animation === 'slide') {
-      const depth = CROUCH_DEPTH[frame];
+      const { depth, stance } = crouchMotion(frame);
       const x = -origin / UNIT, y = -h / UNIT, w = source.width / UNIT;
       const { neck, headDrop, bodyDrop, legWidth, legHeight, hipOverlap } = crouch;
       ctx.save();
       ctx.scale(legWidth, legHeight);
-      drawCrouchLegs(ctx, depth, CROUCH_STANCE[frame], hipOverlap);
+      drawCrouchLegs(ctx, depth, stance, hipOverlap);
       ctx.restore();
       if (!depth) {
         ctx.drawImage(torso, x, y, w, h / UNIT);
