@@ -1,6 +1,6 @@
 /**
  * The mascot sets the game can draw, rasterised to a texture per frame at the size the screen needs:
- *   'flat'    the flat 2D mascot (head, cape, mitts, shoes), drawn by code (src/render/flat/), the default
+ *   'flat'    the customisable 2D mascot with low-poly shading, drawn by code (src/render/flat/), the default
  *   'smooth'  the stubby mascot as smooth outlined curves   (assets/mascot-vector/vector.json)
  *   'pixel'   the stubby mascot as exact pixel rectangles   (assets/mascot-pixel/vector.json)
  *   'low-poly' the original mascot drawn with flat polygon faces (assets/mascot-low-poly/)
@@ -109,8 +109,9 @@ async function loadVector(style: 'smooth' | 'pixel'): Promise<MascotSet> {
 }
 
 async function loadFlat(slide: SlideId): Promise<MascotSet> {
-  const [{ animsWith }, { drawPuppet }, { drawSideSlide }, { crouchMotion }] = await Promise.all([
-    import('./flat/anims.js'), import('./flat/puppet.js'), import('./flat/slide.js'), import('./flat/slides.js'),
+  const [{ animsWith }, { drawPuppet }, { drawFacetedMascot }, { drawSideSlide }, { crouchMotion }] = await Promise.all([
+    import('./flat/anims.js'), import('./flat/puppet.js'), import('./flat/faceted-mascot.js'),
+    import('./flat/slide.js'), import('./flat/slides.js'),
   ]);
   const sets = animsWith(slide);
   const by = Object.fromEntries(sets.map(a => [a.name, a])) as Record<PixelAnim, (typeof sets)[number]>;
@@ -144,7 +145,15 @@ async function loadFlat(slide: SlideId): Promise<MascotSet> {
         box: flatBox(look),
         draw(c: Ctx, u: number) {
           c.save(); c.scale(u, u);
-          if ('side' in pose) drawSideSlide(c, pose.side, look, t); else drawPuppet(c, pose, look, t);
+          if ('side' in pose) drawSideSlide(c, pose.side, look, t);
+          else if (vector) drawPuppet(c, pose, look, t);
+          else if (anim === 'jump') {
+            const raisedHand = ({ x, y }: typeof pose.handL) => ({
+              x: Math.sign(x) * (.213 + (Math.abs(x) - .213) * .73),
+              y: -.286 + (y + .286) * .42,
+            });
+            drawFacetedMascot(c, { ...pose, handL: raisedHand(pose.handL), handR: raisedHand(pose.handR) }, look, t);
+          } else drawFacetedMascot(c, pose, look, t);
           c.restore();
         },
         scale, mips: false,

@@ -7,9 +7,9 @@ import { DEFAULT_LOOK } from '../cosmetics/skins.js';
 import { SLOTS, type Cosmetic, type Look, type Rarity, type Slot } from '../cosmetics/types.js';
 import { CATALOG, DUPES_PER_BOX, EMPTY_WARDROBE, RARITY_LABEL, lookOf, type Pull, type Wardrobe } from '../cosmetics/wardrobe.js';
 import { $, esc } from '../lib/dom.js';
-import { animsWith } from '../render/flat/anims.js';
 import { ringPhase } from '../cosmetics/effects.js';
-import { drawPuppet } from '../render/flat/puppet.js';
+import { drawFacetedMascot } from '../render/flat/faceted-mascot.js';
+import { neutral } from '../render/flat/puppet.js';
 import { drawLootBox } from '../render/draw.js';
 import { flatBox, loadMascot, type MascotSet } from '../render/pixel-mascot.js';
 import type { PixelAnim } from '../render/pixel-frames.js';
@@ -17,7 +17,6 @@ import { bi, t } from '../i18n/index.js';
 
 export const RARITY_COLOR: Record<Rarity, string> = { common: '#b5b8ae', rare: '#40c4ff', epic: '#b388ff', legendary: '#ffd400' };
 
-const idle = animsWith()[0]!;
 const lookWith = (item: Cosmetic): Look =>
   item.slot === 'skin' ? { ...DEFAULT_LOOK, pal: item.pal, figure: item.figure ?? null } : item.slot === 'hat' ? { ...DEFAULT_LOOK, hat: item } : { ...DEFAULT_LOOK, effect: item };
 
@@ -38,14 +37,15 @@ function drawThumb(cv: HTMLCanvasElement, item: Cosmetic, locked: boolean) {
   const u = cv.width / Math.max(x1 - x0, y1 - y0);
   c.save(); c.translate(cv.width / 2 - (x0 + x1) / 2 * u, cv.height / 2 - (y0 + y1) / 2 * u); c.scale(u, u);
   look.effect?.ring?.back(c, .3, -.45);
-  drawPuppet(c, idle.pose(0) as Parameters<typeof drawPuppet>[1], look, .3);
+  drawFacetedMascot(c, neutral(), look, .3);
   look.effect?.ring?.front(c, .3, -.45);
   c.restore();
   if (locked) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = 'rgba(24,26,22,.86)'; c.fillRect(0, 0, cv.width, cv.height); }
 }
 
-/** run, jump, run, slide, run: the preview shows the look through every move */
+/** The preview shows the look through every move. */
 const SHOW: [PixelAnim, number][] = [
+  ...Array.from({ length: 12 }, (_, i) => ['idle', i] as [PixelAnim, number]),
   ...Array.from({ length: 32 }, (_, i) => ['run', i % 16] as [PixelAnim, number]),
   ...Array.from({ length: 16 }, (_, i) => ['jump', i] as [PixelAnim, number]),
   ...Array.from({ length: 16 }, (_, i) => ['run', i] as [PixelAnim, number]),
@@ -194,11 +194,10 @@ export function mountWardrobe(d: WardrobeDeps) {
     // the jump lifts the whole mascot, as in the game
     const lift = anim === 'jump' ? Math.sin(Math.min(1, i / 12) * Math.PI) * .35 : 0;
     c.save(); c.translate(W / 2, H - y1 * u - lift * u);
-    set.look = look;
     // a ring sweeps on its own clock, as in the game (Effect.ring)
     const ring = look.effect?.ring, rt = ringPhase(performance.now());
     if (ring) { c.save(); c.scale(u, u); ring.back(c, rt, -.45); c.restore(); }
-    set.art(anim, i, 1).draw(c, u);
+    set.art(anim, i, 1, look).draw(c, u);
     if (ring) { c.save(); c.scale(u, u); ring.front(c, rt, -.45); c.restore(); }
     c.restore();
   }
